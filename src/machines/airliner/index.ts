@@ -1,0 +1,48 @@
+import type { Machine } from '../../core/machine'
+import { PARTS } from './content'
+import { buildAircraft } from './parts/aircraft'
+import { rpm, spool, targetN1, tipSpeed, type EngineState } from './physics/spool'
+import { FACTS, GROUND, SOURCES } from './spec'
+
+/** Quạt thật quay hơn 80 vòng mỗi giây, mắt không theo kịp nên hình được làm chậm lại. */
+const SLOW_MOTION = 100
+
+export const airliner: Machine<EngineState> = {
+  id: 'may-bay',
+  name: 'Máy bay chở khách',
+  summary: 'Hai động cơ phản lực, cỡ A320',
+  params: [
+    {
+      id: 'throttle', label: 'Tay ga', unit: '%', min: 0, max: 100, step: 1, initial: 40,
+      help: 'Đẩy tay ga lên, nhiên liệu vào nhiều hơn và quạt quay nhanh dần.',
+      marks: [{ value: 0, label: 'Không tải' }, { value: 100, label: 'Cất cánh' }],
+    },
+  ],
+  readouts: [
+    { id: 'n1', label: 'Vòng quay quạt (N1)', unit: '%', digits: 0, confidence: 'estimated', value: (s) => s.n1 },
+    { id: 'rpm', label: 'Tốc độ quay', unit: 'vòng/phút', digits: 0, confidence: 'estimated', value: rpm },
+    { id: 'tip', label: 'Tốc độ đầu cánh quạt', unit: 'm/s', digits: 0, confidence: 'estimated', value: tipSpeed },
+  ],
+  parts: PARTS,
+  facts: FACTS,
+  sources: SOURCES,
+  caveats: [
+    `Quạt động cơ quay chậm hơn thật ${SLOW_MOTION} lần để mắt kịp nhìn.`,
+    'Kích thước chính theo số liệu công bố; đường cong chi tiết là phỏng theo.',
+  ],
+  initialState: (p) => ({ n1: targetN1(p.throttle ?? 0) }),
+  step: (s, p, dt) => spool(s, p.throttle ?? 0, dt),
+  build: () => {
+    const { root, scenery, anchors, rotors } = buildAircraft()
+    return {
+      root,
+      scenery,
+      anchors,
+      update: (s, dt) => {
+        const turn = ((rpm(s) / 60) * Math.PI * 2 * dt) / SLOW_MOTION
+        for (const r of rotors) r.rotation.x += turn
+      },
+    }
+  },
+  camera: { position: [-19.5, 6.2, 31], target: [17, 0.7, 0.6], min: 1.6, max: 95, floor: GROUND, slab: 7.5 },
+}

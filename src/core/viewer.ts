@@ -1,0 +1,352 @@
+import {
+  ACESFilmicToneMapping, BackSide, Box3, BoxGeometry, CircleGeometry, Color, DirectionalLight, Group, HemisphereLight, MathUtils,
+  Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PCFShadowMap, PerspectiveCamera, PMREMGenerator, Raycaster, Scene,
+  ShaderMaterial, ShadowMaterial, Spherical, Timer, Vector2, Vector3, WebGLRenderer,
+} from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import type { Anchor, Machine, MachineView } from './machine'
+import { PALETTE } from './palette'
+
+export interface LabelPoint { id: string; x: number; y: number; /** Đang quay về phía người xem và nằm trước máy quay. */ facing: boolean }
+
+interface Flight { t: number; from: Spherical; to: Spherical; fromTarget: Vector3; toTarget: Vector3 }
+const FLIGHT_SECONDS = 1.1
+
+/** Vật liệu của một bộ phận kèm màu gốc để trả lại khi bỏ chọn. */
+interface Tint { material: MeshStandardMaterial; color: Color; glow: Color; power: number }
+const HIGHLIGHT = new Color(PALETTE.select)
+
+/** Môi trường phản chiếu: nhà xưởng trắng với các dải đèn trần. */
+function hangarEnvironment(renderer: WebGLRenderer) {
+  const scene = new Scene()
+  const add = (w: number, h: number, d: number, x: number, y: number, z: number, color: string, power = 1, side = 0) => {
+    const m = new MeshBasicMaterial({ color: new Color(color).multiplyScalar(power) })
+    if (side) m.side = BackSide
+    const mesh = new Mesh(new BoxGeometry(w, h, d), m)
+    mesh.position.set(x, y, z)
+    scene.add(mesh)
+  }
+  add(60, 22, 60, 0, 8, 0, '#c6cbc3', 0.75, 1)
+  add(59, 0.4, 59, 0, -2.6, 0, '#9fa69b', 0.55)
+  for (let i = -3; i <= 3; i++) add(50, 0.2, 1.6, 0, 18, i * 8, '#ffffff', 7)
+  add(0.3, 13, 44, -29, 5, 0, '#f4f8ff', 2.6)
+  const pmrem = new PMREMGenerator(renderer)
+  const target = pmrem.fromScene(scene, 0.03)
+  pmrem.dispose()
+  return target.texture
+}
+
+/** Nền xưởng: sàn bê tông kẻ ô, nhòa dần vào tường nên không thấy đường chân trời. */
+function hangarFloor(radius: number, slab: number) {
+  const paint = new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { uColor: { value: new Color(PALETTE.floor) }, uLine: { value: new Color(PALETTE.joint) }, uRadius: { value: radius }, uSlab: { value: slab } },
+    vertexShader: `
+      varying vec2 vAt;
+      void main() { vAt = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `
+      uniform vec3 uColor, uLine; uniform float uRadius, uSlab; varying vec2 vAt;
+      float noise(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      void main() {
+        vec2 cell = vAt / uSlab + 0.5;
+        vec2 px = fwidth(cell);
+        vec2 d = abs(fract(cell) - 0.5);
+        vec2 line = smoothstep(0.5 - 0.004 - px * 1.2, vec2(0.5), d);
+        float fade = 1.0 - smoothstep(0.12, 0.42, max(px.x, px.y));
+        float r = length(vAt) / uRadius;
+        float alpha = 1.0 - smoothstep(0.18, 0.95, r);
+        vec3 color = mix(uColor, uLine, max(line.x, line.y) * fade * 0.3);
+        gl_FragColor = vec4(color, alpha);
+        #include <colorspace_fragment>
+        gl_FragColor.rgb += (noise(gl_FragCoord.xy) - 0.5) / 255.0;
+      }`,
+  })
+  const group = new Group()
+  const surface = new Mesh(new CircleGeometry(radius, 96), paint)
+  const shadow = new Mesh(new CircleGeometry(radius, 96), new ShadowMaterial({ opacity: 0.24, color: '#1f2a1a' }))
+  shadow.receiveShadow = true
+  shadow.position.z = radius * 2e-5
+  surface.renderOrder = -2
+  shadow.renderOrder = -1
+  group.add(surface, shadow)
+  group.rotation.x = -Math.PI / 2
+  return group
+}
+
+export class WebGLUnavailable extends Error {}
+
+export class Viewer<S = unknown> {
+  onFrame: (dt: number) => void = () => {}
+  onPick: (id: string | null) => void = () => {}
+  onHover: (id: string | null) => void = () => {}
+  onLabels: (points: LabelPoint[]) => void = () => {}
+
+  private readonly renderer: WebGLRenderer
+  private readonly scene = new Scene()
+  private readonly camera = new PerspectiveCamera(32, 1, 0.05, 400)
+  private readonly controls: OrbitControls
+  private readonly timer = new Timer()
+  private readonly ray = new Raycaster()
+  private readonly partMaterials = new Map<string, Tint[]>()
+  private readonly observer: ResizeObserver
+  private readonly cleanup: (() => void)[] = []
+  private view: MachineView<S> | null = null
+  private home: Machine<S>['camera'] | null = null
+  private flight: Flight | null = null
+  private pointer: Vector2 | null = null
+  private hovered: string | null = null
+  private selected: string | null = null
+
+  /** `shift`: đẩy máy sang phải một phần bề rộng khung, chừa chỗ cho chữ bên trái. */
+  constructor(private readonly host: HTMLElement, private readonly shift = 0) {
+    try {
+      this.renderer = new WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' })
+    } catch (cause) {
+      throw new WebGLUnavailable('Trình duyệt không mở được WebGL', { cause })
+    }
+    const r = this.renderer
+    r.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    r.toneMapping = ACESFilmicToneMapping
+    r.toneMappingExposure = 1.02
+    r.shadowMap.enabled = true
+    r.shadowMap.type = PCFShadowMap
+    host.append(r.domElement)
+
+    this.scene.background = new Color(PALETTE.wall)
+    this.scene.environment = hangarEnvironment(r)
+    this.scene.environmentIntensity = 0.72
+    this.scene.add(new HemisphereLight('#ffffff', '#b9c0b2', 0.5))
+
+    this.controls = new OrbitControls(this.camera, r.domElement)
+    this.controls.enableDamping = true
+    this.controls.dampingFactor = 0.08
+    this.controls.zoomToCursor = true
+    this.controls.addEventListener('start', () => { this.flight = null })
+
+    this.observer = new ResizeObserver(() => this.resize())
+    this.observer.observe(host)
+    this.listen()
+    this.timer.connect(document)
+    r.setAnimationLoop(() => this.tick())
+  }
+
+  setMachine(machine: Machine<S>) {
+    const { position, target, min, max, floor, slab } = machine.camera
+    this.home = machine.camera
+    this.view = machine.build()
+    this.scene.add(this.view.root)
+    if (this.view.scenery) {
+      this.view.scenery.traverse((o) => { o.receiveShadow = true })
+      this.scene.add(this.view.scenery)
+    }
+    this.camera.position.set(...position)
+    this.controls.target.set(...target)
+    this.controls.minDistance = min
+    this.controls.maxDistance = max
+
+    const box = new Box3().setFromObject(this.view.root)
+    const size = box.getSize(new Vector3()).length()
+    const ground = hangarFloor(size * 2.6, slab)
+    ground.position.set(target[0], floor, target[2])
+    this.scene.add(ground)
+
+    const sun = new DirectionalLight('#fffaf0', 2.1)
+    sun.position.set(...target).add(new Vector3(-0.55, 1, 0.5).multiplyScalar(size))
+    sun.target.position.set(...target)
+    sun.castShadow = true
+    const map = this.host.clientWidth > 800 && this.renderer.capabilities.maxTextureSize >= 8192 ? 4096 : 2048
+    sun.shadow.mapSize.set(map, map)
+    sun.shadow.radius = 5
+    sun.shadow.normalBias = size * 0.002
+    const s = size * 0.62
+    Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: size * 0.1, far: size * 3 })
+    this.scene.add(sun, sun.target)
+
+    // Mỗi bộ phận có vật liệu riêng để tô sáng mà không lan sang bộ phận khác.
+    const own = new Map<string, MeshStandardMaterial>()
+    this.view.root.traverse((o) => {
+      if (!(o instanceof Mesh)) return
+      o.castShadow = o.receiveShadow = true
+      const part = partOf(o)
+      if (!part || !(o.material instanceof MeshStandardMaterial)) return
+      const key = `${part}:${o.material.uuid}`
+      const material = own.get(key) ?? o.material.clone()
+      own.set(key, material)
+      o.material = material
+      const list = this.partMaterials.get(part) ?? []
+      if (!list.some((e) => e.material === material)) {
+        this.partMaterials.set(part, [...list, { material, color: material.color.clone(), glow: material.emissive.clone(), power: material.emissiveIntensity }])
+      }
+    })
+    this.resize()
+  }
+
+  update(state: S, dt: number) {
+    this.view?.update(state, dt)
+  }
+
+  select(id: string | null) {
+    this.selected = id
+    this.paint()
+  }
+
+  /** Bay tới góc nhìn đẹp nhất của một bộ phận, chọn chiếc gần người xem nhất. */
+  focus(id: string) {
+    const anchor = this.view?.anchors[id]?.toSorted((a, b) => a.at.distanceTo(this.camera.position) - b.at.distanceTo(this.camera.position))[0]
+    if (!anchor) return
+    const fov = MathUtils.degToRad(this.camera.fov)
+    const distance = anchor.size / (2 * Math.tan(fov / 2) * Math.min(1.2, this.camera.aspect))
+    this.fly(anchor.at.clone().addScaledVector(anchor.from, Math.max(this.controls.minDistance, distance)), anchor.at)
+  }
+
+  /** Trở về góc nhìn ban đầu. */
+  overview() {
+    if (this.home) this.fly(new Vector3(...this.home.position), new Vector3(...this.home.target))
+  }
+
+  private fly(position: Vector3, target: Vector3) {
+    const to = new Spherical().setFromVector3(position.clone().sub(target))
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.camera.position.copy(position)
+      this.controls.target.copy(target)
+      return
+    }
+    const from = new Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target))
+    // Quay theo đường ngắn hơn quanh máy.
+    to.theta = from.theta + MathUtils.euclideanModulo(to.theta - from.theta + Math.PI, 2 * Math.PI) - Math.PI
+    this.flight = { t: 0, from, to, fromTarget: this.controls.target.clone(), toTarget: target.clone() }
+  }
+
+  private advanceFlight(dt: number) {
+    const f = this.flight
+    if (!f) return
+    f.t = Math.min(1, f.t + dt / FLIGHT_SECONDS)
+    const k = MathUtils.smootherstep(f.t, 0, 1)
+    const at = new Spherical(MathUtils.lerp(f.from.radius, f.to.radius, k), MathUtils.lerp(f.from.phi, f.to.phi, k), MathUtils.lerp(f.from.theta, f.to.theta, k))
+    this.controls.target.lerpVectors(f.fromTarget, f.toTarget, k)
+    this.camera.position.setFromSpherical(at).add(this.controls.target)
+    if (f.t === 1) this.flight = null
+  }
+
+  dispose() {
+    this.renderer.setAnimationLoop(null)
+    this.observer.disconnect()
+    this.cleanup.forEach((f) => f())
+    this.controls.dispose()
+    this.timer.dispose()
+    this.scene.traverse((o) => {
+      if (!(o instanceof Mesh)) return
+      o.geometry.dispose()
+      for (const m of [o.material].flat()) m.dispose()
+    })
+    this.scene.environment?.dispose()
+    this.renderer.dispose()
+    this.renderer.domElement.remove()
+  }
+
+  private paint() {
+    for (const [id, materials] of this.partMaterials) {
+      const mix = id === this.selected ? 0.72 : id === this.hovered ? 0.4 : 0
+      for (const { material, color, glow, power } of materials) {
+        // Pha vào màu gốc thay vì chỉ phát sáng: trên sơn trắng, phát sáng gần như không thấy.
+        material.color.copy(color).lerp(HIGHLIGHT, mix)
+        material.emissive.copy(mix ? HIGHLIGHT : glow)
+        material.emissiveIntensity = mix ? mix * 0.18 : power
+      }
+    }
+  }
+
+  private resize() {
+    const { clientWidth: w, clientHeight: h } = this.host
+    if (!w || !h) return
+    this.renderer.setSize(w, h)
+    this.camera.aspect = w / h
+    const shifted = this.shift > 0 && w > 1000
+    if (shifted) this.camera.setViewOffset(w, h, -w * this.shift, 0, w, h)
+    else this.camera.clearViewOffset()
+    // Khung nhìn hẹp: mở rộng góc nhìn để máy không bị cắt hai bên.
+    this.camera.fov = Math.min(62, 32 * Math.max(1, (shifted ? 1.95 : 1.25) / this.camera.aspect))
+    this.camera.updateProjectionMatrix()
+  }
+
+  private tick() {
+    this.timer.update()
+    // Chặn bước nhảy lớn khi quay lại trang, nhưng vẫn giữ đúng nhịp trên máy chạy 4 hình/giây.
+    const dt = Math.min(this.timer.getDelta(), 0.25)
+    this.onFrame(dt)
+    this.advanceFlight(dt)
+    this.controls.update()
+    // Không cho máy quay chui xuống dưới sàn.
+    if (this.home) this.camera.position.y = Math.max(this.camera.position.y, this.home.floor + 0.25)
+    // Mặt phẳng gần tỉ lệ với khoảng cách để các lớp sát nhau không nhấp nháy.
+    const near = MathUtils.clamp(this.camera.position.distanceTo(this.controls.target) * 0.03, 0.05, 1.5)
+    if (Math.abs(near - this.camera.near) > 0.02) {
+      this.camera.near = near
+      this.camera.updateProjectionMatrix()
+    }
+    if (this.pointer) {
+      const id = this.partAt(this.pointer)
+      this.pointer = null
+      if (id !== this.hovered) {
+        this.hovered = id
+        this.renderer.domElement.style.cursor = id ? 'pointer' : 'grab'
+        this.paint()
+        this.onHover(id)
+      }
+    }
+    this.renderer.render(this.scene, this.camera)
+    this.projectLabels()
+  }
+
+  private projectLabels() {
+    if (!this.view) return
+    const { clientWidth: w, clientHeight: h } = this.host
+    const eye = this.camera.position
+    const facing = (a: Anchor) => eye.clone().sub(a.at).normalize().dot(a.from)
+    this.onLabels(
+      Object.entries(this.view.anchors).map(([id, all]) => {
+        const best = all.reduce((x, y) => (facing(y) > facing(x) ? y : x))
+        const v = best.at.clone().project(this.camera)
+        return { id, x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, facing: facing(best) > 0.12 && v.z < 1 }
+      }),
+    )
+  }
+
+  private partAt(p: Vector2): string | null {
+    if (!this.view) return null
+    this.ray.setFromCamera(p, this.camera)
+    for (const hit of this.ray.intersectObject(this.view.root, true)) {
+      const id = partOf(hit.object)
+      if (id) return id
+    }
+    return null
+  }
+
+  private listen() {
+    const el = this.renderer.domElement
+    const at = (e: PointerEvent) => {
+      const b = el.getBoundingClientRect()
+      return new Vector2(((e.clientX - b.left) / b.width) * 2 - 1, 1 - ((e.clientY - b.top) / b.height) * 2)
+    }
+    let down: PointerEvent | null = null
+    const on = <K extends keyof HTMLElementEventMap>(type: K, f: (e: HTMLElementEventMap[K]) => void) => {
+      el.addEventListener(type, f)
+      this.cleanup.push(() => el.removeEventListener(type, f))
+    }
+    on('pointermove', (e) => { if (e.pointerType === 'mouse' && !e.buttons) this.pointer = at(e) })
+    on('pointerdown', (e) => { down = e })
+    on('pointerup', (e) => {
+      // Kéo để xoay không được tính là bấm chọn.
+      if (down && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 6) this.onPick(this.partAt(at(e)))
+      down = null
+    })
+    on('pointerleave', () => { this.pointer = new Vector2(9, 9) })
+  }
+}
+
+/** Bộ phận chứa vật thể này: nhãn gần nhất tính từ vật thể lên gốc. */
+export function partOf(o: Object3D | null): string | null {
+  for (let p = o; p; p = p.parent) if (typeof p.userData.part === 'string') return p.userData.part
+  return null
+}
