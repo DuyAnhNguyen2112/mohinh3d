@@ -1,8 +1,9 @@
-import { BoxGeometry, type BufferGeometry, CylinderGeometry, Group, Mesh, Vector3 } from 'three'
+import { BoxGeometry, type BufferGeometry, CylinderGeometry, ExtrudeGeometry, Group, Mesh, Shape, Vector2, Vector3 } from 'three'
 import { linspace, range } from '../../../core/geometry/curve'
 import { revolve, smoothProfile } from '../../../core/geometry/loft'
 import { crease, merge, rod } from '../../../core/geometry/surface'
 import { FACTS, GROUND } from '../spec'
+import { fleetNumber } from './livery'
 import { MATERIALS } from './materials'
 
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z)
@@ -60,10 +61,11 @@ export function buildMainGear(): Group {
   ]
   const brakes = [1, -1].map((s) => rod(axle.clone().add(v(0, 0, s * 0.12)), axle.clone().add(v(0, 0, s * 0.3)), 0.21, 0.21, 28))
   const hoses = [-1, 1].map((s) => rod(along(0.2).add(v(-0.16, 0, s * 0.05)), along(0.9).add(v(-0.13, 0, s * 0.07)), 0.013, 0.013, 8))
-  const door = new BoxGeometry(1.05, 1.72, 0.035)
-  door.translate(x - 0.06, -1.93, z + 0.33)
+  // Tấm che gắn vào chân càng, trên rộng dưới hẹp.
+  const cover = new Shape([[-0.62, 0.86], [0.55, 0.86], [0.3, -0.86], [-0.2, -0.86]].map(([a, b]) => new Vector2(a, b)))
+  const door = new ExtrudeGeometry(cover, { depth: 0.035, bevelEnabled: false }).translate(x - 0.06, -1.93, z + 0.31)
   g.add(new Mesh(merge(steel), MATERIALS.gear), new Mesh(rod(along(0.6), along(0.95), 0.088, 0.088, 28), MATERIALS.chrome),
-    new Mesh(merge([...brakes, ...hoses]), MATERIALS.dark), new Mesh(door, MATERIALS.belly),
+    new Mesh(merge([...brakes, ...hoses]), MATERIALS.dark), new Mesh(door, MATERIALS.wing),
     ...wheelPair(D, FACTS.mainWheelWidth.value, FACTS.mainWheelSpacing.value, axle))
   return g
 }
@@ -89,13 +91,14 @@ export function buildNoseGear(): Group {
     m.rotateZ(Math.PI / 2)
     return m.translate(c.x - 0.13, c.y, s * 0.17)
   })
-  const doors = [1, -1].map((s) => {
-    const d = new BoxGeometry(1.25, 0.6, 0.03)
-    d.rotateX(s * -0.12)
-    return d.translate(x + 0.25, -2.24, s * 0.4)
-  })
+  // Hai cửa lớn phía trước đóng lại sau khi thả càng. Chỉ còn hai cửa nhỏ phía sau, mang ba số cuối của số đăng ký.
+  const plate = { x: x + 0.34, y: -2.28, z: 0.36, w: 0.52, h: 0.46 }
+  const doors = [1, -1].map((s) => new BoxGeometry(plate.w, plate.h, 0.028).translate(plate.x, plate.y, s * plate.z))
+  const onPlate = (g: BufferGeometry, s: number, y: number) => g.rotateY(s === 1 ? 0 : Math.PI).translate(plate.x, y, s * (plate.z + 0.018))
+  const numbers = [1, -1].map((s) => onPlate(fleetNumber(0.36), s, plate.y - 0.02))
+  const stripes = [1, -1].map((s) => new BoxGeometry(plate.w, 0.09, 0.032).translate(plate.x, plate.y - plate.h / 2 + 0.045, s * plate.z))
   g.add(new Mesh(merge(frame), MATERIALS.gear), new Mesh(rod(along(0.6), along(0.95), 0.06, 0.06, 24), MATERIALS.chrome),
-    new Mesh(merge(lamps), MATERIALS.lamp), new Mesh(merge(doors), MATERIALS.belly),
+    new Mesh(merge(lamps), MATERIALS.lamp), new Mesh(merge(doors), MATERIALS.gear), new Mesh(merge(numbers), MATERIALS.darkMark), new Mesh(merge(stripes), MATERIALS.redMark),
     ...wheelPair(D, FACTS.noseWheelWidth.value, FACTS.noseWheelSpacing.value, axle))
   return g
 }

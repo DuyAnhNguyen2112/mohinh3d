@@ -86,7 +86,7 @@ export function SourcesPage({ machine: promise }: { machine: Promise<Machine> })
               return (
                 <tr key={id}>
                   <td>{f.note}</td>
-                  <td className="number">{f.value.toLocaleString('vi-VN')} {f.unit}</td>
+                  <td className="number">{f.value.toLocaleString('vi-VN', { maximumFractionDigits: 4 })} {f.unit}</td>
                   <td>{CONFIDENCE_LABEL[f.confidence]}</td>
                   <td>{s ? <a href={s.url}>{s.publisher}</a> : 'Không có'}</td>
                 </tr>
@@ -103,6 +103,7 @@ export function SourcesPage({ machine: promise }: { machine: Promise<Machine> })
           </li>
         ))}
       </ul>
+      <p>Tên và logo trên mô hình thuộc về các hãng sở hữu, chỉ dùng để mô tả đúng chiếc máy bay ngoài đời. Trang này là mô hình học tập, không thuộc và không liên kết với các hãng đó.</p>
     </main>
   )
 }

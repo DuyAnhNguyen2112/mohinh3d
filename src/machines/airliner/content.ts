@@ -50,7 +50,7 @@ export const PARTS: PartInfo[] = [
     id: 'antenna', group: 'Thân', name: 'Ăng-ten', english: 'antennas',
     hint: 'Liên lạc với mặt đất và định vị.',
     brief: 'Các vây nhỏ trên lưng và dưới bụng, dùng để liên lạc với mặt đất và xác định vị trí.',
-    detail: ['Ăng-ten làm mỏng và vát về sau để ít cản gió.'],
+    detail: ['Ăng-ten làm mỏng và vát về sau để ít cản gió. Vòm thấp trên lưng dựng theo ảnh chụp, nhiều khả năng là vỏ che ăng-ten vệ tinh.'],
   },
   {
     id: 'lights', group: 'Thân', name: 'Đèn vị trí', english: 'navigation lights',
@@ -99,9 +99,9 @@ export const PARTS: PartInfo[] = [
     detail: ['Đặt gần đầu cánh vì càng xa thân, cánh tay đòn càng dài: lực nhỏ cũng đủ làm nghiêng cả máy bay.'],
   },
   {
-    id: 'wingtip', group: 'Cánh', name: 'Cánh nhỏ đầu cánh', english: 'wingtip fence',
+    id: 'wingtip', group: 'Cánh', name: 'Cánh cong đầu cánh', english: 'sharklet',
     hint: 'Giảm xoáy khí ở đầu cánh, đỡ tốn nhiên liệu.',
-    brief: 'Tấm dựng đứng ở đầu cánh, giảm xoáy khí nên đỡ tốn nhiên liệu.',
+    brief: 'Đầu cánh uốn cong lên cao, giảm xoáy khí nên đỡ tốn nhiên liệu. Airbus gọi nó là sharklet.',
     detail: ['Áp suất dưới bụng cánh cao hơn trên lưng, nên không khí tìm cách vòng qua đầu cánh và cuộn thành xoáy. Xoáy càng mạnh thì càng phí năng lượng; phần cản này gọi là lực cản cảm ứng.'],
   },
   {
@@ -120,7 +120,7 @@ export const PARTS: PartInfo[] = [
     id: 'stabilizer', group: 'Đuôi', name: 'Cánh đuôi ngang', english: 'horizontal stabilizer',
     hint: 'Giữ máy bay không chúi hay ngóc mũi.',
     brief: 'Đôi cánh nhỏ ở đuôi, giữ cho máy bay không chúi hoặc ngóc mũi.',
-    detail: ['Khi bay bằng, cánh đuôi ngang thường ấn đuôi xuống để cân với trọng tâm nằm phía trước.', 'Cả cánh đuôi xoay được vài độ để cân bằng lại khi nhiên liệu vơi dần.'],
+    detail: ['Khi bay bằng, cánh đuôi ngang thường ấn đuôi xuống để cân với trọng tâm nằm phía trước.', 'Cả cánh đuôi xoay được vài độ để cân bằng lại khi nhiên liệu vơi dần. Tấm xám trên hông thân là chỗ gốc cánh trượt lên trượt xuống.'],
   },
   {
     id: 'elevators', group: 'Đuôi', name: 'Bánh lái độ cao', english: 'elevators',
@@ -141,6 +141,7 @@ export const PARTS: PartInfo[] = [
     detail: [
       'Không khí qua quạt chia làm hai đường. Phần nhỏ đi vào lõi để đốt với nhiên liệu. Phần lớn đi vòng bên ngoài lõi rồi thoát ra sau, gọi là dòng khí vòng (bypass).',
       'Đẩy nhiều không khí ở tốc độ vừa phải ít tốn nhiên liệu hơn đẩy ít không khí thật nhanh. Vì vậy quạt được làm to.',
+      'Quạt to mà quay nhanh thì đầu cánh vượt xa tốc độ âm thanh, vừa ồn vừa phí sức. Động cơ PW1100G giải quyết bằng một hộp số: trục bên trong quay 3,0625 vòng thì quạt mới quay 1 vòng.',
       'Lực đẩy theo NASA: F = ṁₑVₑ + bpr·ṁ꜀·V𝒻 − ṁ₀V₀. Số hạng ở giữa là phần của dòng khí vòng.',
     ],
   },
@@ -183,7 +184,7 @@ export const PARTS: PartInfo[] = [
   {
     id: 'person', group: 'So kích thước', name: 'Người cao 1,7 m', english: 'scale figure',
     hint: 'Đứng đây để so xem máy bay to cỡ nào.',
-    brief: 'Đứng đây để bạn hình dung máy bay to cỡ nào. Miệng quạt động cơ rộng ngang chiều cao người này.',
+    brief: 'Đứng đây để bạn hình dung máy bay to cỡ nào. Quạt động cơ rộng khoảng 2 m, cao hơn cả người này.',
     detail: ['Đỉnh cánh đuôi cao 11,76 m, bằng gần bảy người chồng lên nhau. Từ mũi tới đuôi dài 37,57 m, bằng khoảng 22 người nằm nối tiếp.'],
   },
 ]
