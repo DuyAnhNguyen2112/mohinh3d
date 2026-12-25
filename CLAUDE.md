@@ -2,13 +2,31 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Current state
+An interactive 3D website, in Vietnamese, that explains how vehicles and machines work to beginners and students. Static site: Vite, TypeScript, React for the UI, plain Three.js for the 3D. The airliner is the first machine; cars, motorbikes, trains, excavators, rockets and spacecraft come later.
 
-This repository is a blank starting point. Apart from this file, it contains only `README.md`, whose entire content is the title `3d-m-h-nh`. The repository is named `mohinh3d` ("mô hình 3D", Vietnamese for "3D model").
+## Commands
 
-- There is no source code, dependency manifest, build, lint or test setup, or CI, so there are no commands or architecture to document yet.
-- The purpose, language and framework have not been written down anywhere. Do not infer them from the repository name; ask the user before choosing a stack.
+```bash
+npm run dev                                  # dev server
+npm run check                                # typecheck + lint + tests + build, same as CI
+npx vitest run tests/airliner.test.ts        # one test file
+npx vitest run -t "trục quạt"                # tests by name
+```
 
-## Keeping this file current
+Merging to `main` deploys to GitHub Pages through `.github/workflows/web.yml`. Pull requests only run the checks.
 
-When the first real code is added, replace the "Current state" section with the actual build, lint and test commands (including how to run a single test) and a high-level description of the architecture.
+## Architecture
+
+- `src/core/machine.ts` defines `Machine<S>`, the contract every machine implements. `src/core` and `src/ui` know nothing about any particular machine. To add one, create `src/machines/<name>/` and give it a `load` in `src/machines/registry.ts` (loaded lazily).
+- **One model drives everything.** `step(state, params, dt)` is a pure function without Three.js. The 3D view (`build().update(state, dt)`) and the on-screen readouts both read that same state and never compute physics themselves, so picture and numbers cannot disagree.
+- `src/ui/Stage.tsx` owns the simulation loop: it steps the state on every rendered frame, but publishes it to React only about 10 times a second. Label positions are written straight to the DOM.
+- **Parts.** A Three.js group with `userData.part = '<id>'` is a clickable part. Its id must match an entry in `content.ts` and an anchor in the view; a test enforces this both ways. The viewer clones materials per part so highlighting one part does not tint another.
+- **Geometry is built in code**, no model files. Use `loft`, `revolve`, `sectionFace` and `smoothProfile` from `src/core/geometry/loft.ts` and `naca4` from `airfoil.ts`. `loft` fixes the face orientation by itself.
+- Units are metres. Airliner axes: x runs aft, y up, z towards the left wing. Engines are modelled with the inlet at x = 0.
+- Routing is by plain hash (`#may-bay`, `#nguon`) and `base` is `./`, so the build works under any path.
+
+## Content rules
+
+- Every number goes in the machine's `spec.ts` as a `Fact` with a unit, a note and a confidence: `verified` (read directly in the cited document), `estimated` (derived, or from a secondary source) or `assumed`. Never mark a figure `verified` without having opened its source. The UI shows these labels.
+- UI text is Vietnamese with the English term alongside part names. Explanations have two tiers: `brief` for beginners, `detail` for more depth.
+- Colours for cold air, hot gas, fuel and hydraulics in `src/core/palette.ts` carry one meaning across the whole site; do not use them as decoration.
