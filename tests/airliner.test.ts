@@ -1,9 +1,12 @@
-import { Mesh } from 'three'
+import { Box3, Mesh } from 'three'
 import { describe, expect, it } from 'vitest'
 import { initialParams } from '../src/core/machine'
 import { partOf } from '../src/core/viewer'
 import { airliner } from '../src/machines/airliner'
+import { FIN, STAB, trapezoid } from '../src/machines/airliner/parts/tail'
+import { chordAt, leadingEdge, WING } from '../src/machines/airliner/parts/wing'
 import { rpm, spool, tipSpeed } from '../src/machines/airliner/physics/spool'
+import { FACTS, GROUND } from '../src/machines/airliner/spec'
 
 describe('nội dung và nguồn', () => {
   it('số nào ghi "đã xác minh" cũng có nguồn, và mọi nguồn được dẫn đều tồn tại', () => {
@@ -42,5 +45,32 @@ describe('trục quạt', () => {
     const p = initialParams(airliner.params)
     const s = airliner.initialState(p)
     expect(airliner.step(s, p, 1)).toEqual(s)
+  })
+})
+
+describe('hình dáng khớp số liệu công bố', () => {
+  const box = new Box3().setFromObject(airliner.build().root)
+  it('dài, rộng, cao đúng trong vòng 3 cm', () => {
+    expect(box.max.x - box.min.x).toBeCloseTo(FACTS.length.value, 1)
+    expect(Math.abs(box.max.z - box.min.z - FACTS.wingSpan.value)).toBeLessThan(0.1)
+    expect(Math.abs(box.max.y - box.min.y - FACTS.height.value)).toBeLessThan(0.03)
+  })
+  it('bánh xe chạm đất, không lún', () => {
+    expect(Math.abs(box.min.y - GROUND)).toBeLessThan(0.01)
+  })
+  it('diện tích cánh 122,4 m² và góc cụp 25° ở đường 1/4 dây cung', () => {
+    const n = 4000
+    let half = 0
+    for (let i = 0; i < n; i++) half += (chordAt(((i + 0.5) / n) * WING.semi) * WING.semi) / n
+    expect(Math.abs(2 * half - FACTS.wingArea.value)).toBeLessThan(0.5)
+    const quarter = (z: number) => leadingEdge(z) + chordAt(z) / 4
+    const sweep = (Math.atan((quarter(WING.semi) - quarter(WING.kink)) / (WING.semi - WING.kink)) * 180) / Math.PI
+    expect(Math.abs(sweep - FACTS.wingSweep.value)).toBeLessThan(0.6)
+  })
+  it('cánh đuôi có đúng diện tích và đỉnh nằm ở chiều cao máy bay', () => {
+    const area = (t: ReturnType<typeof trapezoid>) => ((t.root + t.tip) / 2) * t.reach
+    expect(area(FIN)).toBeCloseTo(FACTS.finArea.value, 6)
+    expect(2 * area(STAB)).toBeCloseTo(FACTS.tailArea.value, 6)
+    expect(FIN.y + FIN.reach - GROUND).toBeCloseTo(FACTS.height.value, 6)
   })
 })

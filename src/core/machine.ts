@@ -27,6 +27,8 @@ export interface ReadoutDef<S> {
 
 export interface PartInfo {
   id: string
+  /** Tên nhóm trong danh sách bộ phận. */
+  group: string
   name: string
   /** Thuật ngữ tiếng Anh. */
   english: string
@@ -36,12 +38,23 @@ export interface PartInfo {
   detail: string[]
 }
 
+/** Điểm gắn nhãn và góc nhìn đẹp nhất của một bộ phận. */
+export interface Anchor {
+  at: Vector3
+  /** Hướng từ bộ phận về phía máy quay. Nhãn ẩn đi khi nhìn từ phía ngược lại. */
+  from: Vector3
+  /** Bề ngang vùng cần thấy khi bay tới xem, tính bằng mét. */
+  size: number
+}
+
 /** Phần nhìn thấy được của máy. Chỉ đọc trạng thái, không tự tính toán. */
 export interface MachineView<S> {
   root: Object3D
+  /** Đồ xung quanh như vạch sơn sàn: không bấm được và không tính vào kích thước máy. */
+  scenery?: Object3D
   update(state: S, dt: number): void
-  /** Điểm gắn nhãn của từng bộ phận, theo tọa độ của root. */
-  anchors: Record<string, Vector3>
+  /** Theo tọa độ của root. Bộ phận có nhiều chiếc thì có nhiều điểm. */
+  anchors: Record<string, Anchor[]>
 }
 
 /** Dùng cú pháp phương thức để Machine<S cụ thể> gán được vào Machine<unknown> trong giao diện. */
@@ -60,7 +73,7 @@ export interface Machine<S = unknown> {
   /** Hàm thuần: cùng đầu vào thì cùng kết quả. */
   step(state: S, params: Params, dt: number): S
   build(): MachineView<S>
-  camera: { position: [number, number, number]; target: [number, number, number]; min: number; max: number; floor: number }
+  camera: { position: [number, number, number]; target: [number, number, number]; min: number; max: number; floor: number; /** Cạnh tấm bê tông trên sàn, làm thước đo bằng mắt. */ slab: number }
 }
 
 export const initialParams = (defs: ParamDef[]): Params =>

@@ -58,6 +58,14 @@ export const FACTS = {
   wheelTrack: from('jenkinson', 7.6, 'm', 'Khoảng cách hai cụm bánh chính'),
   wheelBase: from('jenkinson', 12.63, 'm', 'Khoảng cách bánh mũi tới bánh chính'),
   mainWheel: from('jenkinson', 1.143, 'm', 'Đường kính bánh chính'),
+  mainWheelWidth: from('jenkinson', 0.406, 'm', 'Bề rộng bánh chính'),
+  mainWheelSpacing: { value: 0.93, unit: 'm', confidence: 'assumed', note: 'Khoảng cách hai bánh trong một cụm càng chính' },
+  noseWheel: { value: 0.76, unit: 'm', confidence: 'assumed', note: 'Đường kính bánh mũi' },
+  noseWheelWidth: { value: 0.22, unit: 'm', confidence: 'assumed', note: 'Bề rộng bánh mũi' },
+  noseWheelSpacing: { value: 0.5, unit: 'm', confidence: 'assumed', note: 'Khoảng cách hai bánh mũi' },
+  noseGearX: { value: 5.07, unit: 'm', confidence: 'assumed', note: 'Khoảng cách từ mũi máy bay tới bánh mũi' },
+  wingDihedral: { value: 5, unit: '°', confidence: 'assumed', note: 'Góc cánh vểnh lên so với phương ngang' },
+  nacelleClearance: { value: 0.58, unit: 'm', confidence: 'assumed', note: 'Khoảng hở từ vỏ động cơ xuống mặt đất' },
   nacelleLength: from('jenkinson', 4.44, 'm', 'Chiều dài vỏ động cơ'),
   nacelleWidth: from('jenkinson', 2.37, 'm', 'Bề rộng lớn nhất của vỏ động cơ'),
   engineSpanwise: from('jenkinson', 0.338, '', 'Vị trí động cơ theo nửa sải cánh'),
@@ -73,6 +81,9 @@ export const FACTS = {
   idleN1: { value: 20, unit: '%', confidence: 'assumed', note: 'Vòng quay quạt khi để không tải trên mặt đất' },
   spoolTime: { value: 1.8, unit: 's', confidence: 'assumed', note: 'Hằng số thời gian tăng, giảm vòng quay' },
 } satisfies Record<string, Fact>
+
+/** Đỉnh cánh đuôi đứng cao 7,96 m so với tâm thân, nên mặt đất nằm ở phần còn lại của chiều cao máy bay. */
+export const GROUND = 7.96 - FACTS.height.value
 
 /** 100% N1 suy từ giới hạn 5 200 vòng/phút = 104% của EASA. */
 export const N1_RATED_RPM = FACTS.n1Max.value / 1.04

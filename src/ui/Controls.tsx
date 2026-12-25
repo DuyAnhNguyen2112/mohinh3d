@@ -27,23 +27,26 @@ export function Slider({ def, value, onChange }: { def: ParamDef; value: number;
   )
 }
 
-export function Controls<S>({ params, defs, onChange, readouts, state }: {
-  params: Params; defs: ParamDef[]; onChange: (id: string, v: number) => void; readouts: ReadoutDef<S>[]; state: S | null
+export function Controls<S>({ params, defs, onChange, readouts, state, notes }: {
+  params: Params; defs: ParamDef[]; onChange: (id: string, v: number) => void; readouts: ReadoutDef<S>[]; state: S | null; notes: string[]
 }) {
   return (
     <section className="deck" aria-label="Điều khiển và số liệu">
       <div className="deck-sliders">
         {defs.map((d) => <Slider key={d.id} def={d} value={params[d.id] ?? d.initial} onChange={(v) => onChange(d.id, v)} />)}
       </div>
-      <dl className="deck-readouts">
-        {readouts.map((r) => (
-          <div key={r.id} data-readout={r.id}>
-            <dt>{r.label}</dt>
-            <dd><strong>{state ? format(r.value(state), r.digits) : '…'}</strong> {r.unit}</dd>
-            <dd className="confidence">{CONFIDENCE_LABEL[r.confidence]}</dd>
-          </div>
-        ))}
-      </dl>
+      <div>
+        <dl className="deck-readouts">
+          {readouts.map((r) => (
+            <div key={r.id} data-readout={r.id}>
+              <dt>{r.label}</dt>
+              <dd><strong>{state ? format(r.value(state), r.digits) : '…'}</strong> {r.unit}</dd>
+              <dd className="confidence">{CONFIDENCE_LABEL[r.confidence]}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="deck-notes">{notes.join(' ')}</p>
+      </div>
     </section>
   )
 }

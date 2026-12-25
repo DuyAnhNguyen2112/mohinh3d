@@ -1,9 +1,8 @@
-import { Vector3 } from 'three'
 import type { Machine } from '../../core/machine'
 import { PARTS } from './content'
-import { buildEngine } from './parts/engine'
+import { buildAircraft } from './parts/aircraft'
 import { rpm, spool, targetN1, tipSpeed, type EngineState } from './physics/spool'
-import { FACTS, SOURCES } from './spec'
+import { FACTS, GROUND, SOURCES } from './spec'
 
 /** Quạt thật quay hơn 80 vòng mỗi giây, mắt không theo kịp nên hình được làm chậm lại. */
 const SLOW_MOTION = 100
@@ -27,18 +26,23 @@ export const airliner: Machine<EngineState> = {
   parts: PARTS,
   facts: FACTS,
   sources: SOURCES,
-  caveats: [`Hình quay chậm hơn thật ${SLOW_MOTION} lần để mắt kịp nhìn.`],
+  caveats: [
+    `Quạt động cơ quay chậm hơn thật ${SLOW_MOTION} lần để mắt kịp nhìn.`,
+    'Kích thước chính theo số liệu công bố; đường cong chi tiết là phỏng theo.',
+  ],
   initialState: (p) => ({ n1: targetN1(p.throttle ?? 0) }),
   step: (s, p, dt) => spool(s, p.throttle ?? 0, dt),
   build: () => {
-    const engine = buildEngine({ open: true })
+    const { root, scenery, anchors, rotors } = buildAircraft()
     return {
-      root: engine.root,
-      anchors: engine.anchors satisfies Record<string, Vector3>,
+      root,
+      scenery,
+      anchors,
       update: (s, dt) => {
-        engine.rotor.rotation.x += ((rpm(s) / 60) * Math.PI * 2 * dt) / SLOW_MOTION
+        const turn = ((rpm(s) / 60) * Math.PI * 2 * dt) / SLOW_MOTION
+        for (const r of rotors) r.rotation.x += turn
       },
     }
   },
-  camera: { position: [-4.6, 1.9, 5.4], target: [1.75, -0.05, 0], min: 2.6, max: 14, floor: -1.5 },
+  camera: { position: [-19.5, 6.2, 31], target: [17, 0.7, 0.6], min: 1.6, max: 95, floor: GROUND, slab: 7.5 },
 }

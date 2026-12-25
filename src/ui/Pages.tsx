@@ -1,10 +1,10 @@
-import { use, useState } from 'react'
+import { use, useRef, useState } from 'react'
 import { CONFIDENCE_LABEL } from '../core/facts'
 import { initialParams, type Machine } from '../core/machine'
 import { MACHINES } from '../machines/registry'
 import { Controls } from './Controls'
 import { PartPanel } from './PartPanel'
-import { Stage } from './Stage'
+import { Stage, type StageHandle } from './Stage'
 
 const loaded = new Map<string, Promise<Machine>>()
 /** Mỗi máy chỉ tải một lần; use() cần cùng một promise giữa các lần vẽ. */
@@ -43,6 +43,12 @@ export function MachinePage({ machine: promise }: { machine: Promise<Machine> })
   const [params, setParams] = useState(() => initialParams(machine.params))
   const [selected, setSelected] = useState<string | null>(null)
   const [state, setState] = useState<unknown>(null)
+  const [showAll, setShowAll] = useState(false)
+  const stage = useRef<StageHandle>(null)
+  const choose = (id: string | null) => {
+    setSelected(id)
+    if (id) stage.current?.focus(id)
+  }
   return (
     <main className="machine">
       <header>
@@ -51,10 +57,13 @@ export function MachinePage({ machine: promise }: { machine: Promise<Machine> })
         <p>{machine.summary}</p>
         <a href="#nguon">Nguồn số liệu</a>
       </header>
-      <Stage machine={machine} params={params} selected={selected} onSelect={setSelected} onState={setState} />
-      <p className="caveat">{machine.caveats.join(' ')}</p>
-      <PartPanel parts={machine.parts} selected={selected} onSelect={setSelected} />
-      <Controls defs={machine.params} params={params} readouts={machine.readouts} state={state}
+      <Stage ref={stage} machine={machine} params={params} selected={selected} onSelect={setSelected} onState={setState} showAll={showAll} />
+      <div className="stage-tools">
+        <button type="button" onClick={() => { setSelected(null); stage.current?.overview() }}>Xem toàn máy</button>
+        <button type="button" aria-pressed={showAll} onClick={() => setShowAll((s) => !s)}>Hiện tên bộ phận</button>
+      </div>
+      <PartPanel parts={machine.parts} selected={selected} onSelect={choose} />
+      <Controls defs={machine.params} params={params} readouts={machine.readouts} state={state} notes={machine.caveats}
         onChange={(id, v) => setParams((p) => ({ ...p, [id]: v }))} />
     </main>
   )
