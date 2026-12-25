@@ -12,7 +12,8 @@ export const PALETTE = {
   darkMetal: '#4b5254',
   rubber: '#2a2d2c',
   primer: '#8d9c45',
-  select: '#7c8b3a',
+  /** Bộ phận đang trỏ vào hoặc đang chọn. */
+  select: '#1fae45',
   coldAir: '#2f7fb8',
   hotGas: '#e0562b',
   fuel: '#d9a21b',

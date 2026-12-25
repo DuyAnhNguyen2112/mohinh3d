@@ -6,6 +6,8 @@
   --line: #b9bfb0;
   --primer: #56631f;
   --primer-pale: #dfe5c4;
+  --select: #1fae45;
+  --select-pale: #d6f0dc;
   --warning: #b3231a;
   --display: 'Saira Variable', 'Saira', 'Arial Narrow', sans-serif;
   --body: 'Be Vietnam Pro', system-ui, sans-serif;
@@ -26,16 +28,38 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .stage canvas { position: absolute; inset: 0; display: block; cursor: grab; }
 .stage-failed { display: grid; place-items: center; padding: 2rem; }
 .stage-failed p { max-width: 46ch; }
-.tag { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; visibility: hidden; }
-.tag[data-on='true'] { visibility: visible; }
-.tag[data-strong='true'] { z-index: 2; }
-.tag:not([data-strong='true']) b { background: var(--panel); color: var(--ink); }
-.tag b {
-  position: absolute; left: 0; bottom: 14px; translate: -50% 0; white-space: nowrap;
-  padding: 0.15rem 0.6rem 0.25rem; background: var(--ink); color: var(--panel);
-  font: 600 0.95rem/1.4 var(--display); font-stretch: 88%;
+
+/* Nhãn khi trỏ vào bộ phận: thanh dẫn vươn ra từ điểm chạm, rồi tên và một câu giải thích mở ra. */
+.callout {
+  --reach-x: 34px; --reach-y: 42px; --lean: -51deg;
+  position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; visibility: hidden;
 }
-.tag b::after { content: ''; position: absolute; left: 50%; top: 100%; width: 2px; height: 14px; margin-left: -1px; background: var(--ink); }
+.callout[data-on='true'] { visibility: visible; }
+.callout::before {
+  content: ''; position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--select); border: 2px solid var(--panel); box-shadow: 0 0 0 1.5px var(--ink); animation: pin 0.16s ease-out backwards;
+}
+.callout i {
+  position: absolute; left: 0; top: -1.5px; width: 54px; height: 3px; background: var(--ink); transform-origin: 0 50%;
+  rotate: var(--lean); animation: reach 0.2s 0.06s cubic-bezier(0.3, 0, 0.2, 1) backwards;
+}
+.callout > div {
+  position: absolute; left: calc(var(--reach-x) - var(--over, 0px)); bottom: var(--reach-y); width: max-content; max-width: 15.5rem;
+  padding: 0.45rem 0.8rem 0.6rem; background: var(--ink); color: var(--panel); border-left: 4px solid var(--select);
+  animation: unfold-right 0.26s 0.2s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+.callout b { display: block; font: 650 1.125rem/1.25 var(--display); font-stretch: 86%; }
+.callout p { margin-top: 0.15rem; font-size: 0.875rem; line-height: 1.4; color: #d5dccb; text-wrap: pretty; }
+.callout[data-side='left'] { --lean: -129deg; }
+.callout[data-side='left'] > div { left: auto; right: calc(var(--reach-x) - var(--over, 0px)); border-left: 0; border-right: 4px solid var(--select); animation-name: unfold-left; }
+.callout[data-drop='down'] { --lean: 51deg; }
+.callout[data-drop='down'][data-side='left'] { --lean: 129deg; }
+.callout[data-drop='down'] > div { bottom: auto; top: var(--reach-y); }
+@keyframes pin { from { scale: 0; } }
+@keyframes reach { from { scale: 0 1; } }
+@keyframes unfold-right { from { clip-path: inset(0 100% 0 0); translate: -6px 0; } to { clip-path: inset(0); } }
+@keyframes unfold-left { from { clip-path: inset(0 0 0 100%); translate: 6px 0; } to { clip-path: inset(0); } }
+@media (prefers-reduced-motion: reduce) { .callout, .callout::before, .callout i, .callout > div { animation: none; } }
 
 /* Trang chủ */
 .home { position: relative; height: 100%; }
@@ -76,7 +100,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .panel-list button, .stage-tools button { min-height: 2.5rem; padding: 0.25rem 0.75rem; border: 1px solid var(--line); font-size: 0.9375rem; }
 .panel-list button { background: none; }
 :is(.panel-list, .stage-tools) button:hover { border-color: var(--primer); }
-:is(.panel-list, .stage-tools) button[aria-pressed='true'] { background: var(--primer-pale); border-color: var(--primer); }
+:is(.panel-list, .stage-tools) button[aria-pressed='true'] { background: var(--select-pale); border-color: var(--select); }
 
 /* Bàn điều khiển */
 .deck { grid-area: deck; display: grid; grid-template-columns: minmax(16rem, 26rem) 1fr; gap: 1rem 3rem; padding: 1.1rem 1.5rem 1.25rem; background: var(--panel); border-top: 1px solid var(--line); }

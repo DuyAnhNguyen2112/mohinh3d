@@ -24,6 +24,12 @@ describe('nội dung và nguồn', () => {
     expect([...built].sort()).toEqual(described)
     expect(Object.keys(view.anchors).sort()).toEqual(described)
   })
+  it('câu giải thích dưới tên đủ ngắn để đọc trong một cái liếc', () => {
+    for (const p of airliner.parts) {
+      expect(p.hint.length, p.id).toBeGreaterThan(10)
+      expect(p.hint.length, p.id).toBeLessThanOrEqual(50)
+    }
+  })
 })
 
 describe('trục quạt', () => {

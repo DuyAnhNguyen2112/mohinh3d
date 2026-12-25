@@ -21,7 +21,7 @@ export function PartPanel({ parts, selected, onSelect }: {
         ) : (
           <>
             <h2>Bấm vào một bộ phận</h2>
-            <p className="brief">Kéo để xoay, cuộn hoặc chụm hai ngón để phóng to. Bấm vào chi tiết nào trên mô hình, phần giải thích sẽ hiện ở đây. Chọn tên trong danh sách dưới đây thì máy quay bay tới tận nơi.</p>
+            <p className="brief">Trỏ chuột vào chi tiết nào thì tên của nó hiện ra ngay trên mô hình. Bấm vào để đọc kỹ hơn ở đây, hoặc chọn tên trong danh sách dưới để máy quay bay tới tận nơi. Kéo để xoay, cuộn hoặc chụm hai ngón để phóng to.</p>
           </>
         )}
       </div>
