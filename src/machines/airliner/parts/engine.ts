@@ -74,6 +74,29 @@ function spiral(radiusAt: (x: number) => number, x0: number, x1: number) {
   return g
 }
 
+// Biên dạng ngoài đo từ ảnh; phần bên trong phỏng theo tỉ lệ thường gặp của động cơ quạt lớn.
+const R = FACTS.nacelleWidth.value / 2
+const L = FACTS.nacelleLength.value
+const outer = smoothProfile([[0.02, 1.035], [0.12, 1.13], [0.4, 1.235], [0.9, R - 0.005], [1.6, R], [2.3, 1.24], [3, 1.15], [L, 0.985]])
+const inner = smoothProfile([[L, 0.968], [3.1, 1.02], [2.3, 1.06], [1.6, 1.052], [0.95, 1.05], [0.5, 1.0], [0.2, 0.955], [0.04, 0.975]])
+const lipProfile = smoothProfile([[0.2, 0.955], [0.04, 0.975], [0, 1.0], [0.02, 1.035], [0.12, 1.13], [0.3, 1.21]])
+const coreCowl = smoothProfile([[1.42, 0.53], [1.52, 0.56], [2.1, 0.62], [2.8, 0.69], [3.4, 0.645], [3.95, 0.475]])
+const collar = smoothProfile([[3.95, 0.475], [4.1, 0.438], [4.28, 0.4]])
+const nozzle: [number, number][] = [[4.28, 0.4], ...smoothProfile([[4.28, 0.386], [4.05, 0.41], [3.75, 0.45]])]
+
+/** Nửa vỏ động cơ bị xẻ dọc: `side` 1 là nửa phía +z, -1 là nửa phía -z. Mặt cắt màu sơn lót cho thấy bề dày của vỏ. */
+export function buildCowlHalf(side: 1 | -1): Group {
+  const half = new Group()
+  half.userData.part = 'nacelle'
+  const start = side === 1 ? -Math.PI / 2 : Math.PI / 2
+  const rim = lip.clone()
+  rim.side = DoubleSide
+  const turn = (profile: [number, number][], material: MeshStandardMaterial) => new Mesh(revolve(profile, 64, start, Math.PI), material)
+  half.add(turn(outer.filter(([x]) => x >= 0.29), paint.clone()), turn([outer.at(-1)!, ...inner.filter(([x]) => x >= 0.2)], duct), turn(lipProfile, rim))
+  for (const phi of [start, start + Math.PI]) half.add(new Mesh(sectionFace([...outer, ...inner], phi), cut))
+  return half
+}
+
 export interface EngineParts { root: Group; rotor: Group; anchors: Record<string, Vector3> }
 
 /** Động cơ turbofan, miệng hút ở x = 0. `open` cắt hở vỏ để thấy bên trong. */
@@ -87,12 +110,6 @@ export function buildEngine({ open = false } = {}): EngineParts {
     return g
   }
 
-  // Biên dạng ngoài đo từ ảnh; phần bên trong phỏng theo tỉ lệ thường gặp của động cơ quạt lớn.
-  const R = FACTS.nacelleWidth.value / 2
-  const L = FACTS.nacelleLength.value
-  const outer = smoothProfile([[0.02, 1.035], [0.12, 1.13], [0.4, 1.235], [0.9, R - 0.005], [1.6, R], [2.3, 1.24], [3, 1.15], [L, 0.985]])
-  const inner = smoothProfile([[L, 0.968], [3.1, 1.02], [2.3, 1.06], [1.6, 1.052], [0.95, 1.05], [0.5, 1.0], [0.2, 0.955], [0.04, 0.975]])
-  const lipProfile = smoothProfile([[0.2, 0.955], [0.04, 0.975], [0, 1.0], [0.02, 1.035], [0.12, 1.13], [0.3, 1.21]])
   // Góc 0 hướng về +z, góc âm hướng lên trên: phần hở nằm ở phía trên, quay về người xem.
   const start = open ? 32 * DEG : 0
   const sweep = open ? 248 * DEG : Math.PI * 2
@@ -144,11 +161,8 @@ export function buildEngine({ open = false } = {}): EngineParts {
   root.add(rotor)
 
   const guide = blade(0.56, 1.058, () => ({ chord: 0.24, stagger: -9 * DEG, thick: 0.08, camber: 0.05 }), 2, 8)
-  part('guideVanes', ringOf(guide, vane, 44, 2.0))
+  part('guideVanes', ringOf(guide, vane, 44, 2))
 
-  const coreCowl = smoothProfile([[1.42, 0.53], [1.52, 0.56], [2.1, 0.62], [2.8, 0.69], [3.4, 0.645], [3.95, 0.475]])
-  const collar = smoothProfile([[3.95, 0.475], [4.1, 0.438], [4.28, 0.4]])
-  const nozzle: [number, number][] = [[4.28, 0.4], ...smoothProfile([[4.28, 0.386], [4.05, 0.41], [3.75, 0.45]])]
   const plug = smoothProfile([[3.75, 0.29], [4.1, 0.295], [4.5, 0.255], [4.8, 0.13], [5.0, 0.035], [5.05, 0.001]])
   const nozzleMaterial = hot.clone()
   nozzleMaterial.side = DoubleSide

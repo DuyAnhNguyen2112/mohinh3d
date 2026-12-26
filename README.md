@@ -1,8 +1,11 @@
 # Máy móc chạy thế nào?
 
-Website mô phỏng 3D nguyên lý hoạt động của phương tiện và máy móc. Người xem xoay mô hình, bấm vào từng bộ phận để đọc giải thích và kéo thanh thông số để thấy máy phản ứng.
+Website mô phỏng 3D nguyên lý hoạt động của phương tiện và máy móc. Người xem xoay mô hình, tháo rời máy để đọc giải thích từng bộ phận và kéo thanh thông số để thấy máy phản ứng.
 
-Máy đầu tiên là Airbus A320neo, sơn theo chiếc VN-A514 của Vietnam Airlines. Hiện xem được toàn bộ bên ngoài, trỏ chuột vào 28 bộ phận để thấy tên kèm lời giải thích, và kéo tay ga để quay quạt động cơ. Phần bay thử và mổ xẻ bên trong chưa có.
+Máy đầu tiên là Airbus A320neo, sơn theo chiếc VN-A514 của Vietnam Airlines. Trang máy bay có hai nơi:
+
+- **Trong xưởng:** bấm "Tháo rời toàn bộ" rồi bấm vào từng bộ phận để phóng tới và đọc giải thích. Bấm vỏ động cơ thì nắp vỏ mở ra.
+- **Hầm gió:** chỉnh tốc độ gió, độ cao, nhiệt độ, góc mũi, trọng tải, cánh tà, tấm cản và càng đáp, rồi xem lực nâng thay đổi. Vệt gió là hình minh họa tính theo dòng khí lý tưởng, không phải kết quả mô phỏng CFD.
 
 ## Chạy trên máy của bạn
 

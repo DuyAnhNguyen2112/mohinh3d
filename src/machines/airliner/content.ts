@@ -161,7 +161,7 @@ export const PARTS: PartInfo[] = [
     id: 'core', group: 'Động cơ', name: 'Lõi động cơ', english: 'core',
     hint: 'Đốt nhiên liệu để có sức quay chiếc quạt.',
     brief: 'Nơi nén không khí, trộn với nhiên liệu và đốt. Khí nóng làm quay tua-bin, tua-bin kéo quạt phía trước.',
-    detail: ['Phần bên trong lõi gồm máy nén, buồng đốt và tua-bin sẽ có ở mốc mổ xẻ.'],
+    detail: ['Không khí qua 3 tầng nén thấp áp, 8 tầng nén cao áp, rồi vào buồng đốt màu cam. Khí nóng đẩy 2 tầng tua-bin cao áp và 3 tầng tua-bin thấp áp trước khi phụt ra sau.'],
   },
   {
     id: 'pylon', group: 'Động cơ', name: 'Giá treo động cơ', english: 'pylon',

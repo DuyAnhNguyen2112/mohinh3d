@@ -11,8 +11,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "lint": "oxlint --deny-warnings src tests",
+    "lint": "oxlint --deny-warnings src tests tools",
     "test": "vitest run",
+    "flow": "vite build --ssr tools/flow.ts --outDir node_modules/.cache/flow && node node_modules/.cache/flow/flow.js src/machines/airliner/show/flow-data.ts",
     "check": "npm run typecheck && npm run lint && npm test && npm run build"
   },
   "dependencies": {

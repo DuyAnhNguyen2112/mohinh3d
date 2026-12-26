@@ -33,7 +33,7 @@ export const chordAt = (z: number) =>
     : lerp(WING.chord.kink, WING.chord.tip, (z - WING.kink) / (WING.semi - WING.kink))
 const thickness = monotone([[0, 0.152], [6.4, 0.122], [16.955, 0.108]])
 const twist = monotone([[0, 3.4], [6.4, 1.6], [16.955, -0.4]])
-const shapeAt = (z: number): Section => section(thickness(z), 0.017, 0.45)
+export const shapeAt = (z: number): Section => section(thickness(z), 0.017, 0.45)
 
 /** Đặt một điểm của mặt cắt (theo dây cung) vào cánh trái. */
 export function onWing(z: number, [x, y]: Point2): Vector3 {
@@ -47,7 +47,7 @@ const span = (z0: number, z1: number, outline: (s: Section) => Point2[]) =>
   crease(loft(linspace(z0, z1, Math.max(1, Math.ceil((z1 - z0) / 1.2))).map((z) => outline(shapeAt(z)).map((p) => onWing(z, p))), { start: true, end: true }))
 
 /** Từ đây ra ngoài là cánh cong. */
-const SHARKLET = 16.2
+export const SHARKLET = 16.2
 const FIXED: [number, number, LeadingEdge, TrailingEdge][] = [
   [0, 2.35, 'full', 'full'],
   [2.35, 5.15, 'slat', 'flap'],
@@ -59,10 +59,10 @@ const FIXED: [number, number, LeadingEdge, TrailingEdge][] = [
   [13.28, 15.95, 'slat', 'aileron'],
   [15.95, SHARKLET, 'full', 'full'],
 ]
-const SLATS = [[2.38, 5.12], [6.23, 8.68], [8.71, 11.18], [11.21, 13.58], [13.61, 15.92]] as const
-const FLAPS = [[2.38, 6.36], [6.5, 13.17]] as const
-const SPOILERS = [[3.35, 6.15], [6.62, 8.15], [8.2, 9.73], [9.78, 11.31], [11.36, 12.89]] as const
-const AILERONS = [[13.31, 15.92]] as const
+export const SLATS = [[2.38, 5.12], [6.23, 8.68], [8.71, 11.18], [11.21, 13.58], [13.61, 15.92]] as const
+export const FLAPS = [[2.38, 6.36], [6.5, 13.17]] as const
+export const SPOILERS = [[3.35, 6.15], [6.62, 8.15], [8.2, 9.73], [9.78, 11.31], [11.36, 12.89]] as const
+export const AILERONS = [[13.31, 15.92]] as const
 const TRACKS = [[19.61, -1.44, 4.88], [20.18, -1.02, 8.2], [21.28, -0.7, 11.87]] as const
 
 /**
@@ -71,8 +71,8 @@ const TRACKS = [[19.61, -1.44, 4.88], [20.18, -1.02, 8.2], [21.28, -0.7, 11.87]]
  */
 const tipX = FACTS.wingSpan.value / 2
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z)
-const SHARKLET_FRONT = [onWing(SHARKLET - 0.6, [0, 0]), onWing(SHARKLET, [0, 0]), v(20.62, 0.21, 16.72), v(21.02, 0.37, 17.1), v(21.36, 0.67, 17.44), v(21.74, 1.18, 17.65), v(22.3, 1.87, 17.77), v(22.95, 2.6, tipX - 0.02)]
-const SHARKLET_BACK = [onWing(SHARKLET - 0.6, [1, 0]), onWing(SHARKLET, [1, 0]), v(21.96, 0.09, 16.76), v(22.2, 0.24, 17.14), v(22.41, 0.55, 17.47), v(22.64, 1.13, 17.66), v(22.96, 1.86, 17.78), v(23.38, 2.72, tipX - 0.01)]
+export const SHARKLET_FRONT = [onWing(SHARKLET - 0.6, [0, 0]), onWing(SHARKLET, [0, 0]), v(20.62, 0.21, 16.72), v(21.02, 0.37, 17.1), v(21.36, 0.67, 17.44), v(21.74, 1.18, 17.65), v(22.3, 1.87, 17.77), v(22.95, 2.6, tipX - 0.02)]
+export const SHARKLET_BACK = [onWing(SHARKLET - 0.6, [1, 0]), onWing(SHARKLET, [1, 0]), v(21.96, 0.09, 16.76), v(22.2, 0.24, 17.14), v(22.41, 0.55, 17.47), v(22.64, 1.13, 17.66), v(22.96, 1.86, 17.78), v(23.38, 2.72, tipX - 0.01)]
 
 function sharklet(from: number, to: number, x0: number, x1: number, n: number, end: boolean) {
   const [front, back] = [new CatmullRomCurve3(SHARKLET_FRONT), new CatmullRomCurve3(SHARKLET_BACK)]

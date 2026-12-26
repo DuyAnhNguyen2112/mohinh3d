@@ -25,6 +25,12 @@ interface Props<S> {
 
 const READOUT_PERIOD = 0.1
 
+export const NoWebGL = () => (
+  <div className="stage stage-failed">
+    <p>Trình duyệt này chưa bật được đồ họa 3D (WebGL). Hãy cập nhật trình duyệt, hoặc bật “tăng tốc phần cứng” trong phần cài đặt rồi tải lại trang.</p>
+  </div>
+)
+
 export function Stage<S>({ machine, params, ref, selected = null, onSelect, onState, labels = true, shift = 0 }: Props<S>) {
   const host = useRef<HTMLDivElement>(null)
   const viewer = useRef<Viewer<S>>(null)
@@ -95,13 +101,7 @@ export function Stage<S>({ machine, params, ref, selected = null, onSelect, onSt
     return () => removeEventListener('keydown', close)
   }, [open])
 
-  if (failed) {
-    return (
-      <div className="stage stage-failed">
-        <p>Trình duyệt này chưa bật được đồ họa 3D (WebGL). Hãy cập nhật trình duyệt, hoặc bật “tăng tốc phần cứng” trong phần cài đặt rồi tải lại trang.</p>
-      </div>
-    )
-  }
+  if (failed) return <NoWebGL />
   const part = labels ? machine.parts.find((p) => p.id === active) : undefined
   return (
     <div className="stage" ref={host}>
@@ -134,20 +134,23 @@ const REACH_TIME = 700
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 
-/** Đặt nhãn thẳng vào DOM mỗi khung hình, không qua React. Nhãn lật sang phía còn chỗ và luôn nằm trọn trong khung. */
-function placeCallout(el: HTMLElement, { x, y, visible }: CalloutPoint) {
+/**
+ * Đặt nhãn thẳng vào DOM mỗi khung hình, không qua React. Nhãn lật sang phía còn chỗ và luôn nằm trọn trong khung.
+ * `top0`, `bottom0` là phần mép trên và mép dưới thẻ không được lấn vào, ví dụ thanh tiêu đề hay bảng chỉnh.
+ */
+export function placeCallout(el: HTMLElement, { x, y, visible }: CalloutPoint, top0 = MARGIN, bottom0 = 0) {
   const box = el.lastElementChild as HTMLElement
   const frame = el.parentElement!
   const [w, h] = [box.offsetWidth, box.offsetHeight]
   const room = {
     right: x + REACH.x + w + MARGIN < frame.clientWidth, left: x - REACH.x - w - MARGIN > 0,
-    up: y - REACH.y - h - MARGIN > 0, down: y + REACH.y + h + MARGIN < frame.clientHeight,
+    up: y - REACH.y - h - top0 > 0, down: y + REACH.y + h + MARGIN < frame.clientHeight - bottom0,
   }
   // Giữ phía đang dùng nếu vẫn đủ chỗ, để nhãn không lật qua lật lại.
   if (!el.dataset.side || !room[el.dataset.side as 'left' | 'right']) el.dataset.side = room.right || !room.left ? 'right' : 'left'
   if (!el.dataset.drop || (!room[el.dataset.drop as 'up' | 'down'] && room.up !== room.down)) el.dataset.drop = room.up || !room.down ? 'up' : 'down'
   const left = clamp(el.dataset.side === 'right' ? x + REACH.x : x - REACH.x - w, MARGIN, frame.clientWidth - w - MARGIN)
-  const top = clamp(el.dataset.drop === 'up' ? y - REACH.y - h : y + REACH.y, MARGIN, frame.clientHeight - h - MARGIN)
+  const top = clamp(el.dataset.drop === 'up' ? y - REACH.y - h : y + REACH.y, top0, frame.clientHeight - bottom0 - h - MARGIN)
   box.style.left = `${(left - x).toFixed(1)}px`
   box.style.top = `${(top - y).toFixed(1)}px`
   // Khung hẹp, nhãn đè lên chính điểm đang chỉ: bỏ thanh dẫn.
@@ -160,7 +163,7 @@ function placeCallout(el: HTMLElement, { x, y, visible }: CalloutPoint) {
  * Cho con trỏ một lối đi từ bộ phận sang nhãn: chừng nào nó còn tiến lại gần nhãn thì nhãn chưa đổi,
  * dù dọc đường lướt qua bộ phận khác. Không có lối này thì nhãn biến mất trước khi bấm được "Xem thêm".
  */
-function corridor(callout: { current: HTMLElement | null }) {
+export function corridor(callout: { current: HTMLElement | null }) {
   let trip = { start: 0, seen: 0, gap: Infinity }
   return (x: number, y: number) => {
     const el = callout.current

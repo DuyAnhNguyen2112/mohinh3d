@@ -22,7 +22,7 @@ const PIN_SLACK = 110
  * Pha màu tô sáng vào màu cuối cùng của bề mặt, sau khi đã tính cả hình sơn. Chỉ đổi material.color
  * thì trên sơn sẫm hay chữ vẽ sẵn sẽ ra màu bẩn, còn chỉ phát sáng thì trên sơn trắng không thấy.
  */
-function tintable(material: MeshStandardMaterial, mix: { value: number }) {
+export function tintable(material: MeshStandardMaterial, mix: { value: number }) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTint = { value: new Color(PALETTE.select) }
     shader.uniforms.uMix = mix
@@ -56,7 +56,7 @@ function hangarEnvironment(renderer: WebGLRenderer) {
 }
 
 /** Nền xưởng: sàn bê tông kẻ ô, nhòa dần vào tường nên không thấy đường chân trời. */
-function hangarFloor(radius: number, slab: number) {
+export function hangarFloor(radius: number, slab: number) {
   const paint = new ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -93,9 +93,16 @@ function hangarFloor(radius: number, slab: number) {
   return group
 }
 
-const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export class WebGLUnavailable extends Error {}
+export function openRenderer() {
+  try {
+    return new WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' })
+  } catch (cause) {
+    throw new WebGLUnavailable('Trình duyệt không mở được WebGL', { cause })
+  }
+}
 
 export class Viewer<S = unknown> {
   onFrame: (dt: number) => void = () => {}
@@ -131,11 +138,7 @@ export class Viewer<S = unknown> {
 
   /** `shift`: đẩy máy sang phải một phần bề rộng khung, chừa chỗ cho chữ bên trái. */
   constructor(private readonly host: HTMLElement, private readonly shift = 0) {
-    try {
-      this.renderer = new WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' })
-    } catch (cause) {
-      throw new WebGLUnavailable('Trình duyệt không mở được WebGL', { cause })
-    }
+    this.renderer = openRenderer()
     const r = this.renderer
     r.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     r.toneMapping = ACESFilmicToneMapping

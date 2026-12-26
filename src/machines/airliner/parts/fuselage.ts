@@ -19,16 +19,16 @@ const station = (points: Point2[]) => {
 }
 const NOSE_END = 6.4
 const top = station([[0, -0.64], [0.1, -0.35], [0.4, -0.02], [0.9, 0.29], [1.4, 0.5], [1.7, 0.765], [2, 1.09], [2.4, 1.39], [2.9, 1.61], [3.8, 1.85], [5, 2.03], [NOSE_END, RH], [28, RH], [31, 2.02], [34, 1.88], [36, 1.72], [37.2, 1.44], [L, 1.3]])
-const bottom = station([[0, -0.64], [0.1, -0.955], [0.4, -1.19], [0.9, -1.43], [1.4, -1.595], [1.7, -1.675], [2, -1.735], [2.4, -1.785], [2.9, -1.835], [3.8, -1.92], [5, -2.02], [NOSE_END, -RH], [23.6, -RH], [25.6, -1.97], [28, -1.58], [31, -0.97], [34, -0.16], [36, 0.39], [37.2, 0.95], [L, 1.06]])
-const half = station([[0, 0], [0.1, 0.3], [0.4, 0.61], [0.9, 0.92], [1.4, 1.15], [1.7, 1.26], [2, 1.355], [2.4, 1.47], [2.9, 1.6], [3.8, 1.805], [5, 1.95], [NOSE_END, RW], [24, RW], [27, 1.88], [30, 1.56], [33, 1.04], [35.5, 0.58], [37, 0.29], [L, 0.13]])
+export const bottom = station([[0, -0.64], [0.1, -0.955], [0.4, -1.19], [0.9, -1.43], [1.4, -1.595], [1.7, -1.675], [2, -1.735], [2.4, -1.785], [2.9, -1.835], [3.8, -1.92], [5, -2.02], [NOSE_END, -RH], [23.6, -RH], [25.6, -1.97], [28, -1.58], [31, -0.97], [34, -0.16], [36, 0.39], [37.2, 0.95], [L, 1.06]])
+export const half = station([[0, 0], [0.1, 0.3], [0.4, 0.61], [0.9, 0.92], [1.4, 1.15], [1.7, 1.26], [2, 1.355], [2.4, 1.47], [2.9, 1.6], [3.8, 1.805], [5, 1.95], [NOSE_END, RW], [24, RW], [27, 1.88], [30, 1.56], [33, 1.04], [35.5, 0.58], [37, 0.29], [L, 0.13]])
 /** Độ cao chỗ thân rộng nhất. Ở mũi nó nằm thấp hơn tâm thân, nên má dưới đầy còn phần kính thu vào. */
 const noseMid = station([[0, -0.64], [0.1, -0.64], [0.4, -0.605], [0.9, -0.535], [1.4, -0.445], [1.7, -0.395], [2, -0.345], [2.4, -0.305], [2.9, -0.27], [3.8, -0.155], [5, -0.035], [NOSE_END, 0]])
-const mid = (x: number) => (x < NOSE_END ? noseMid(x) : (top(x) + bottom(x)) / 2)
+export const mid = (x: number) => (x < NOSE_END ? noseMid(x) : (top(x) + bottom(x)) / 2)
 /** Phần trên của mũi hẹp hơn hình elip bao nhiêu, để chừa mặt phẳng cho kính buồng lái. */
 const pinch = station([[0, 0], [0.4, 0.03], [0.9, 0.085], [1.4, 0.215], [1.7, 0.31], [2, 0.355], [2.4, 0.33], [2.9, 0.235], [3.8, 0.105], [5, 0.03], [NOSE_END, 0], [L, 0]])
 
 /** Vỏ thân trơn, chưa vát phẳng chỗ kính buồng lái. */
-const hull: Surface = (x, a) => {
+export const hull: Surface = (x, a) => {
   const [m, c] = [mid(x), Math.cos(a)]
   return c > 0
     ? new Vector3(x, m + (top(x) - m) * c, half(x) * Math.sin(a) * (1 - pinch(x) * c * c))
@@ -232,6 +232,12 @@ function flatGlass(g: BufferGeometry) {
   return g
 }
 
+const fairingWidth = monotone([[10.4, 0.9], [11.4, 1.42], [13, 1.95], [15, 2.2], [19, 2.2], [20.5, 1.98], [21.4, 1.66], [22, 1.34], [22.3, 1]])
+const fairingHeight = monotone([[10.4, 0.28], [11.4, 0.52], [12.5, 0.67], [14, 0.74], [19, 0.74], [20.5, 0.7], [21.4, 0.62], [22, 0.46], [22.3, 0.3]])
+/** Độ cao mặt dưới vỏ bụng tại (x, z). */
+export const bellyAt = (x: number, z: number) =>
+  -1.5 - fairingHeight(x) * Math.sqrt(Math.max(0, 1 - Math.min(1, Math.abs(z) / fairingWidth(x)) ** (2 / 0.74))) ** 0.74
+
 export function buildFuselage(): Group[] {
   const part = (id: string, ...meshes: Mesh[]) => {
     const g = new Group()
@@ -240,13 +246,14 @@ export function buildFuselage(): Group[] {
     return g
   }
   const [blue, gold, cream, metal] = shell()
+  const named = (name: 'blue' | 'gold' | 'cream', g?: BufferGeometry) => Object.assign(new Mesh(g, MATERIALS[name]), { name })
   const sides = [1, -1] as const
   const seam = proud(0.004)
   const seamMaterial = doubleSided(MATERIALS.seam)
 
   const joints = [3.4, 7.3, 11.6, 19.9, 24.6, 30.9, 34.6].map((x) =>
     ribbon(seam, linspace(-1, 1, 72).map((t): Point2 => [x, t * edges(x)[0]]), 0.012, false, true))
-  const fuselage = part('fuselage', new Mesh(blue, MATERIALS.blue), new Mesh(gold, MATERIALS.gold), new Mesh(cream, MATERIALS.cream),
+  const fuselage = part('fuselage', named('blue', blue), named('gold', gold), named('cream', cream),
     new Mesh(merge(joints), seamMaterial))
 
   // Đường ghép chụp ra-đa: gần như một vòng tròn, phía trên hơi chúi về trước.
@@ -296,8 +303,6 @@ export function buildFuselage(): Group[] {
     ...CARGO.flatMap((d) => painted(polygon(leaf(-1, d, 0.12), 0.12), proud(0.0025))),
     new Mesh(merge(CARGO.map((d) => loop(-1, d, 0.12, 0.022))), doubleSided(MATERIALS.wingSeam)))
 
-  const fairingWidth = monotone([[10.4, 0.9], [11.4, 1.42], [13, 1.95], [15, 2.2], [19, 2.2], [20.5, 1.98], [21.4, 1.66], [22, 1.34], [22.3, 1]])
-  const fairingHeight = monotone([[10.4, 0.28], [11.4, 0.52], [12.5, 0.67], [14, 0.74], [19, 0.74], [20.5, 0.7], [21.4, 0.62], [22, 0.46], [22.3, 0.3]])
   const fairingRing = (x: number) => linspace(-Math.PI, Math.PI, 56).map((a) => {
     const [c, s] = [Math.cos(a), Math.sin(a)]
     const e = 0.74

@@ -1,3 +1,4 @@
+import { type ComponentType, lazy } from 'react'
 import type { Machine } from '../core/machine'
 
 export interface MachineEntry {
@@ -6,12 +7,15 @@ export interface MachineEntry {
   note: string
   /** Chưa có thì máy chỉ hiện tên trong danh sách. */
   load?: () => Promise<Machine>
+  /** Trang riêng của máy. Không có thì dùng `MachinePage` chung. */
+  page?: ComponentType
 }
 
 export const MACHINES: MachineEntry[] = [
   {
-    id: 'may-bay', name: 'Máy bay', note: 'Đang làm, xem được bên ngoài',
+    id: 'may-bay', name: 'Máy bay', note: 'Tháo rời, thử trong hầm gió',
     load: () => import('./airliner').then((m) => m.airliner),
+    page: lazy(() => import('./airliner/show/AirlinerPage')),
   },
   { id: 'o-to', name: 'Ô tô', note: 'Chưa có' },
   { id: 'xe-may', name: 'Xe máy', note: 'Chưa có' },

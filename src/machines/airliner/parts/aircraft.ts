@@ -6,7 +6,7 @@ import type { Anchor } from '../../../core/machine'
 import { FACTS, GROUND } from '../spec'
 import { buildEngine } from './engine'
 import { buildFuselage, DOORS, skin } from './fuselage'
-import { buildMainGear, buildNoseGear } from './gear'
+import { buildMainGear, buildNoseGear, type Fold } from './gear'
 import { buildTailArt, buildTitles } from './livery'
 import { MATERIALS } from './materials'
 import { buildTail, FIN, STAB } from './tail'
@@ -72,7 +72,11 @@ function floorPaint() {
   return paint
 }
 
-export interface Aircraft { root: Group; scenery: Object3D; rotors: Object3D[]; anchors: Record<string, Anchor[]> }
+export interface Aircraft {
+  root: Group; scenery: Object3D; rotors: Object3D[]; anchors: Record<string, Anchor[]>
+  /** Các mảnh cần cho phần chuyển động và tháo rời. */
+  pieces: { body: Object3D[]; tail: Object3D[]; wings: Object3D[]; pylons: Object3D[]; engines: Object3D[]; mainGears: Object3D[]; noseGear: Object3D; mainFold: Fold; noseFold: Fold; person: Object3D; wingLights: Object3D }
+}
 
 export function buildAircraft(): Aircraft {
   const root = new Group()
@@ -84,7 +88,11 @@ export function buildAircraft(): Aircraft {
   const wing = buildWing()
   const gear = buildMainGear()
   const mount = pylon()
-  root.add(...buildFuselage(), ...buildTail(), wing, mirrored(wing), buildWingLights(), buildTitles(), ...buildTailArt(), gear, mirrored(gear), buildNoseGear(), mount, mirrored(mount), person())
+  const body = [...buildFuselage(), buildTitles()]
+  const tail = [...buildTail(), ...buildTailArt()]
+  const [wings, pylons, mainGears] = [[wing, mirrored(wing)], [mount, mirrored(mount)], [gear, mirrored(gear)]]
+  const [nose, man, wingLights] = [buildNoseGear(), person(), buildWingLights()]
+  root.add(...body, ...tail, ...wings, wingLights, ...mainGears, nose, ...pylons, man)
 
   // Hai động cơ quay cùng chiều nên không lấy đối xứng gương.
   const engine = buildEngine()
@@ -136,5 +144,8 @@ export function buildAircraft(): Aircraft {
     mainGear: both(v(FACTS.noseGearX.value + FACTS.wheelBase.value, -2.35, FACTS.wheelTrack.value / 2), v(1, 0, 0.42), 3.6),
     person: [one(v(PERSON.x, GROUND + PERSON.height, PERSON.z), v(-1, 0.1, 0.55), 6.5)],
   }
-  return { root, scenery: floorPaint(), rotors: engines.map((e) => e.getObjectByName('rotor')!), anchors }
+  return {
+    root, scenery: floorPaint(), rotors: engines.map((e) => e.getObjectByName('rotor')!), anchors,
+    pieces: { body, tail, wings, pylons, engines, mainGears, noseGear: nose, mainFold: gear.fold, noseFold: nose.fold, person: man, wingLights },
+  }
 }
