@@ -60,6 +60,8 @@ export const stallSpeed = (tonnes: number, clMax: number) => Math.sqrt((2 * tonn
 /** Góc ngóc tối đa giảm dần khi bay chậm. Khoảng giảm (từ 1,23 lần tốc độ thất tốc xuống đúng tốc độ thất tốc) là giả định. */
 export const slowCut = (cas: number, stall: number) => FACTS.pitchSlowCut.value * clamp((1.23 - cas / stall) / 0.23)
 
+/** Hệ số nâng lớn nhất ở số Mach này. Bay nhanh gần âm thanh thì gió tách sớm hơn; mức giảm là giả định. */
+export const topLift = (clMax: number, mach: number) => clMax * (1 - HIGH_MACH_LOSS * clamp((mach - 0.3) / 0.5))
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 /** Mức tăng lực nâng của cánh tà sau so với khi mở hết; mở thêm thì hiệu quả giảm dần. Số mũ là giả định. */
 export const flapEffect = (flap: number) => clamp(flap / FACTS.flapFull.value) ** 0.8
@@ -100,13 +102,19 @@ const FLAP = liftCoefficient({ alpha: 0, flap: 1 }) - ZERO
 const ROUND = 2
 const HIGH_MACH_LOSS = 0.35
 
+/** Góc tấn cần có để cánh sinh ra đúng hệ số nâng này; không đủ sức thì trả về góc thất tốc. */
+export function alphaFor(cl: number, flap: number, clMax: number, mach: number) {
+  let [low, high] = [-8, liftAt(0, flap, clMax, mach).stall]
+  for (let i = 0; i < 24; i++) { const mid = (low + high) / 2; if (liftAt(mid, flap, clMax, mach).cl < cl) low = mid; else high = mid }
+  return (low + high) / 2
+}
+
 export interface Lift { cl: number; /** Góc tấn thất tốc, độ. */ stall: number; /** 0 là gió bám cánh, 1 là đã tách hẳn. */ separated: number; linear: number }
 export function liftAt(alpha: number, flap: number, clMax: number, mach = 0, dump = 0): Lift {
   const gain = compress(mach)
   const line = (a: number) => (ZERO + SLOPE * a) * gain + FLAP * flapEffect(flap)
   const slope = SLOPE * gain
-  // Bay nhanh gần âm thanh thì gió tách sớm hơn. Mức giảm là giả định.
-  const top = clMax * (1 - HIGH_MACH_LOSS * clamp((mach - 0.3) / 0.5))
+  const top = topLift(clMax, mach)
   const stall = alpha + (top - line(alpha)) / slope + ROUND
   const knee = stall - 2 * ROUND
   const past = clamp((alpha - stall) / 12)

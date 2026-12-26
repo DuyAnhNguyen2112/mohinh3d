@@ -3,6 +3,7 @@ import {
   PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, type Texture, Vector3, type WebGLRenderer,
 } from 'three'
 import { PALETTE } from '../../../core/palette'
+import { DAYLIGHT } from './air'
 
 /** Màu trời đêm: xanh dầu lấy từ chính màu sơn máy bay, tối dần lên cao. */
 const NIGHT = { low: '#17495c', high: '#0a2634' }
@@ -36,18 +37,19 @@ function hall(renderer: WebGLRenderer, on: number): Texture {
 }
 export const hallStages = (renderer: WebGLRenderer) => Array.from({ length: BANKS + 1 }, (_, i) => hall(renderer, i))
 
-/** Vòm trời: tường xưởng sáng đều ban ngày, chuyển thành trời đêm có quầng sáng ở chân trời. */
+/** Vòm trời: tường xưởng sáng đều ban ngày, chuyển thành trời đêm có quầng sáng ở chân trời, hoặc trời xanh khi bay thử. */
 export function buildSky() {
-  const uniforms = { uDay: { value: 1 }, uWall: { value: new Color(PALETTE.wall) }, uLow: { value: new Color(NIGHT.low) }, uHigh: { value: new Color(NIGHT.high) } }
+  const uniforms = { uDay: { value: 1 }, uWall: { value: new Color(PALETTE.wall) }, uLow: { value: new Color(NIGHT.low) }, uHigh: { value: new Color(NIGHT.high) }, uSky: { value: 0 }, uAirLow: { value: new Color(DAYLIGHT.low) }, uAirHigh: { value: new Color(DAYLIGHT.high) } }
   const mesh = new Mesh(new SphereGeometry(900, 48, 32), new ShaderMaterial({
     uniforms, side: BackSide, depthWrite: false,
     vertexShader: 'varying vec3 vAt; void main() { vAt = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform float uDay; uniform vec3 uWall, uLow, uHigh; varying vec3 vAt;
+    fragmentShader: `uniform float uDay, uSky; uniform vec3 uWall, uLow, uHigh, uAirLow, uAirHigh; varying vec3 vAt;
       float noise(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main() {
         float h = normalize(vAt).y;
         vec3 night = mix(uLow, uHigh, smoothstep(-0.02, 0.34, abs(h + 0.01)));
-        gl_FragColor = vec4(mix(night, uWall, uDay), 1.0);
+        vec3 air = mix(uAirLow, uAirHigh, smoothstep(0.02, 0.85, h));
+        gl_FragColor = vec4(mix(mix(night, uWall, uDay), air, uSky), 1.0);
         #include <colorspace_fragment>
         gl_FragColor.rgb += (noise(gl_FragCoord.xy) - 0.5) / 180.0;
       }`,

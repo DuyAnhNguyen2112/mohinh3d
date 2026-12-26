@@ -41,7 +41,7 @@ body:has(.show) { background: #dce0d7; }
 
 /* Nền trong 2%: nền đặc hẳn làm Chromium bỏ vẽ nhầm nửa trên của khung 3D. */
 /* Hầm gió: bảng chỉnh chiếm khoảng một phần ba màn hình, có đường viền trên; chuột ở trong bảng không xoay hay phóng mô hình. */
-.desk { --tab: 1.35rem; position: fixed; z-index: 4; inset: auto 0 0; min-height: 33.4dvh; display: grid; background: #0b2430fa; border-top: 2px solid #86a3ad; user-select: none; transition: translate 0.4s cubic-bezier(0.3, 0, 0.1, 1), background 0.4s, border-color 0.4s; }
+.desk { --ink: #f1f6f6; --soft: #b4cbd3; --rule: #f1f6f640; --tab: 1.35rem; color: var(--ink); position: fixed; z-index: 4; inset: auto 0 0; min-height: 33.4dvh; display: grid; background: #0b2430fa; border-top: 2px solid #86a3ad; user-select: none; transition: translate 0.4s cubic-bezier(0.3, 0, 0.1, 1), background 0.4s, border-color 0.4s; }
 /* Ẩn bảng thì chỉ còn cái nút ở mép dưới màn hình, chỗ hai bên nút vẫn xoay được mô hình. */
 .desk[data-tucked='true'] { translate: 0 calc(100% - var(--tab) - 2px); background: #0b243000; border-color: #86a3ad00; pointer-events: none; }
 .board { display: grid; grid-template-columns: minmax(0, 1.05fr) repeat(2, minmax(0, 1fr)) minmax(0, 1.1fr) 10.5rem; align-content: space-evenly; gap: 0.35rem clamp(1rem, 2vw, 2.25rem); padding: 1.5rem clamp(1rem, 3vw, 3rem) 0.4rem; transition: visibility 0.4s; }
@@ -83,14 +83,15 @@ body:has(.show) { background: #dce0d7; }
 .track b { position: absolute; right: 0; top: calc(50% - 5px); height: 10px; background: repeating-linear-gradient(115deg, #ff6f5b 0 2px, #0b2430 2px 5px); pointer-events: none; }
 /* Cánh tà và tấm cản nằm chung một ô; danh sách sổ lên trên vì ô ở sát đáy màn hình. */
 .pair { display: grid; gap: 0.3rem; align-content: start; }
-.choice { position: relative; display: grid; grid-template-columns: 3.6rem 1fr; align-items: center; gap: 0.6rem; font-size: 0.875rem; white-space: nowrap; }
-.choice > button { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-height: 1.75rem; padding: 0 0.6rem; border: 1px solid var(--rule); background: #0b243099; color: var(--ink); font: 650 1rem/1 var(--display); font-stretch: 80%; }
+.choice { position: relative; display: grid; grid-template-columns: 3.6rem 1fr; align-items: center; gap: clamp(0.2rem, 0.8vw, 0.6rem); font-size: 0.875rem; white-space: nowrap; }
+.choice > button { display: flex; align-items: center; justify-content: space-between; gap: 0.3rem; min-height: 1.75rem; padding: 0 0.5rem; border: 1px solid var(--rule); background: #0b243099; color: var(--ink); font: 650 1rem/1 var(--display); font-stretch: 80%; }
 .choice > button:hover, .choice > button[aria-expanded='true'] { border-color: var(--ink); }
 .choice svg { width: 0.7rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; }
 .choice > button[aria-expanded='true'] svg:last-child { rotate: 180deg; }
 .choice .locked { margin-right: auto; color: #ffb4a8; }
 .options { position: absolute; z-index: 5; right: 0; bottom: calc(100% + 0.35rem); width: max-content; min-width: 100%; max-width: calc(100vw - 2rem); background: #061a22; border: 1px solid var(--ink); display: grid; }
-.options button { display: grid; grid-template-columns: 2rem 1fr; align-items: baseline; gap: 0.5rem; min-height: 0; padding: 0.3rem 0.55rem; border: 0; background: none; color: #f1f6f6; text-align: left; }
+.options { grid-template-columns: auto 1fr; }
+.options button { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; gap: 0.5rem; min-height: 0; padding: 0.3rem 0.55rem; border: 0; background: none; color: #f1f6f6; text-align: left; }
 @media (pointer: coarse) { .options button { padding-block: 0.55rem; } }
 .options button:hover { background: #17414f; }
 .options button[aria-pressed='true'] { background: #f1f6f6; color: #0b2430; }
@@ -104,6 +105,20 @@ body:has(.show) { background: #dce0d7; }
 .fan[aria-checked='true'] i { background: #5fb4e4; }
 .fan[aria-checked='true'] i::after { translate: 0.85rem 0; }
 .fan b { min-width: 1.7rem; text-align: right; }
+
+/* Bay thử: chữ của bốn mũi tên lực, thước tốc độ và ô nhiên liệu. */
+.show[data-place='bay'] > header { background: linear-gradient(#c4dceae0 35%, #c4dcea00); }
+.forces { position: absolute; z-index: 2; inset: 0; pointer-events: none; opacity: 0; }
+.forces p { position: absolute; left: 0; top: 0; padding: 0.15rem 0.5rem 0.2rem; background: #0b2430e6; color: #f1f6f6; font-size: 0.875rem; line-height: 1.3; white-space: nowrap; }
+.forces p[data-hidden='true'] { visibility: hidden; }
+.forces b { font: 650 1.125rem/1 var(--display); font-stretch: 78%; font-variant-numeric: tabular-nums; }
+.speed p:first-child { white-space: nowrap; }
+.speed > div { background: linear-gradient(90deg, #ff6f5b var(--stall), #e8c26a var(--stall) var(--slow), #5fb4e4 var(--slow) var(--fast), #ff6f5b var(--fast)); }
+.speed b { translate: -50%; width: 4px; box-shadow: 0 0 0 2px #0b2430; }
+.burn { display: grid; align-content: center; gap: 0.2rem; }
+.burn div { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; white-space: nowrap; }
+.burn dt { font-size: 0.8125rem; color: var(--soft); }
+.burn dd { margin: 0; font: 650 1.0625rem/1.1 var(--display); font-stretch: 78%; font-variant-numeric: tabular-nums; }
 
 /* Bảng đèn càng: ô nút đen, chữ chỉ sáng khi có điện như đèn thật trên bảng A320. */
 .gear { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 0.2rem 0.5rem; }
@@ -122,6 +137,7 @@ body:has(.show) { background: #dce0d7; }
 .honest { font-size: 0.75rem; line-height: 1.3; color: var(--soft); font-variant-numeric: tabular-nums; }
 .desk .honest { grid-column: 1 / -1; }
 
+@media (min-width: 701px) and (max-width: 1000px) { .choice > button { padding: 0 0.35rem; font-size: 0.9375rem; font-stretch: 75%; } }
 /* Màn hình cao thì một phần ba cũng rộng rãi hơn: trả nút và chữ về cỡ lớn. */
 @media (min-height: 760px) and (min-width: 701px) {
   .board { row-gap: 0.7rem; }
@@ -141,7 +157,7 @@ body:has(.show) { background: #dce0d7; }
 @media (max-width: 700px), (max-height: 520px) {
   .more { display: block; min-height: 2.5rem; padding: 0 0.5rem; border: 1px solid var(--ink); background: none; color: var(--ink); font-size: 0.9375rem; font-weight: 600; white-space: nowrap; }
   .desk .take { min-height: 2.5rem; font-size: 0.9375rem; }
-  .desk[data-sheet='false'] :is(.knob, .pair, .honest) { display: none; }
+  .desk[data-sheet='false'] :is(.knob, .pair, .burn, .honest) { display: none; }
 }
 @media (max-width: 700px) {
   .board { grid-template-columns: 1fr 1fr; gap: 0.6rem 1.2rem; }

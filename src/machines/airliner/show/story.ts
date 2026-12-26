@@ -1,8 +1,9 @@
-import { brakeBlock, calibrated, configAt, density, dumped, flapEffect, G, KNOT, liftAt, liftForce, slowCut, soundSpeed, spoilerAngles, stallSpeed, standardAir } from '../physics/lift'
+import { alphaFor, brakeBlock, calibrated, configAt, density, dumped, flapEffect, G, KNOT, liftAt, liftForce, slowCut, soundSpeed, spoilerAngles, stallSpeed, standardAir } from '../physics/lift'
+import type { Aloft, Controls, Flight } from '../physics/flight'
 import { FACTS } from '../spec'
 
-/** Hai nơi xem máy bay: xưởng sáng và hầm gió tối. */
-export type Place = 'xuong' | 'ham'
+/** Ba nơi xem máy bay: xưởng sáng, hầm gió tối và bầu trời. */
+export type Place = 'xuong' | 'ham' | 'bay'
 /** Thông số người xem tự chỉnh: tốc độ gió (kt), góc mũi (độ), nấc FLAPS, khối lượng (tấn), độ cao (ft), độ lệch nhiệt độ so với khí quyển chuẩn (°C), nấc tấm cản, quạt gió bật hay tắt. */
 export interface Tunnel { speed: number; alpha: number; lever: number; mass: number; altitude: number; warmer: number; gear: boolean; brake: number; wind: boolean }
 /** Bản đang chạy dần tới thông số đã chọn. Cánh tà tính bằng độ vì chúng đi qua các góc ở giữa hai nấc. */
@@ -39,7 +40,13 @@ export interface Moment {
   speed: number
   /** Khối lượng máy bay (kg) và lực nâng (N) để so với nhau. */
   mass: number; lift: number
-  elevator: number
+  /** Góc các cánh lái, độ; chiều dương như trong rig.ts. */
+  elevator: number; aileron: number; rudder: number
+  /** Thân nghiêng và quay mũi khi bay, độ; dương là sang trái. */
+  bank: number; yaw: number
+  /** 0 là chưa ra trời, 1 là đang bay thử. */
+  sky: number
+  air: { flight: Flight; now: Aloft } | null
   jet: number
   camera: { target: [number, number, number]; distance: number; azimuth: number; elevation: number }
 }
@@ -55,6 +62,9 @@ const HALL: Shot = { target: [18.6, 0.9, 0], distance: 57, azimuth: 41, elevatio
 const HALL_APART: Shot = { target: [18.6, 1.6, 0], distance: 82, azimuth: 50, elevation: 24 }
 const TUNNEL: Shot = { target: [18.6, 0.6, 0], distance: 58, azimuth: 46, elevation: 12 }
 const TUNNEL_APART: Shot = { target: [18.6, 1.4, 0], distance: 80, azimuth: 48, elevation: 17 }
+/** Nhìn từ phía sau khi thử cánh lái, vì cả ba cánh lái đều nằm ở mép sau. */
+const SKY_BEHIND: Shot = { target: [20, -0.6, 0], distance: 84, azimuth: 128, elevation: 24 }
+const SKY: Shot = { target: [18.6, 0.2, 0], distance: 80, azimuth: 58, elevation: 9 }
 export const between = (a: Shot, b: Shot, k: number): Shot => ({
   target: [0, 1, 2].map((n) => mix(a.target[n]!, b.target[n]!, k)) as Shot['target'],
   distance: Math.exp(mix(Math.log(a.distance), Math.log(b.distance), k)),
@@ -85,9 +95,72 @@ export function momentAt(inside: number, apart: number, gear: number, t: Live): 
     rho, mach, cas: calibrated(speed / KNOT, pressure, temp), pressure, temp,
     cl: air.cl, stall: air.stall, separated: air.separated * free,
     gear: mix(1, gear, free), mass: mix(FACTS.mtow.value, t.mass * 1000, free), lift: liftForce(rho, speed, air.cl),
-    elevator: 0, jet: free * (1 - open) * clamp(speed / 40),
+    elevator: 0, aileron: 0, rudder: 0, bank: 0, yaw: 0, sky: 0, air: null, jet: free * (1 - open) * clamp(speed / 40),
     camera: between(between(HALL, HALL_APART, open), between(TUNNEL, TUNNEL_APART, open), ease(clamp(inside))),
   }
+}
+
+/** Các động tác lái để thử. Mỗi động tác làm máy bay lệch đi rồi tự trở về. */
+export const MOVES = [
+  { name: 'Giữ thẳng', note: 'Cánh lái ở giữa', text: '' },
+  { name: 'Nghiêng trái', note: 'Cánh liệng: trái hất lên, phải cụp xuống', text: 'Cánh liệng trái hất lên, phải cụp xuống: cánh trái chìm' },
+  { name: 'Nghiêng phải', note: 'Cánh liệng: phải hất lên, trái cụp xuống', text: 'Cánh liệng phải hất lên, trái cụp xuống: cánh phải chìm' },
+  { name: 'Ngóc mũi', note: 'Bánh lái độ cao hất lên', text: 'Bánh lái độ cao hất lên: gió ấn đuôi xuống, mũi ngóc lên' },
+  { name: 'Chúi mũi', note: 'Bánh lái độ cao cụp xuống', text: 'Bánh lái độ cao cụp xuống: gió nâng đuôi lên, mũi chúi xuống' },
+  { name: 'Quay trái', note: 'Bánh lái hướng lệch trái', text: 'Bánh lái hướng lệch trái: gió đẩy đuôi sang phải, mũi quay sang trái' },
+  { name: 'Quay phải', note: 'Bánh lái hướng lệch phải', text: 'Bánh lái hướng lệch phải: gió đẩy đuôi sang trái, mũi quay sang phải' },
+]
+/** Bộ phận chuyển động trong từng động tác, để tô sáng. */
+export const MOVE_PARTS = [null, 'ailerons', 'ailerons', 'elevators', 'elevators', 'rudder', 'rudder'] as const
+/** Máy quay mất chừng này giây để vòng ra sau, rồi cánh lái mới động. */
+const LOOK = 1.2
+export const MOVE_TIME = 8.2
+/** Thân và cánh lái ở giây thứ `t` của động tác. Biên độ chọn cho dễ nhìn, không phải số đo. */
+export function steer(move: number, t: number) {
+  const still = { bank: 0, nose: 0, yaw: 0, aileron: 0, elevator: 0, rudder: 0 }
+  if (!move || t < LOOK || t >= MOVE_TIME) return still
+  t -= LOOK
+  const lean = ramp(t, 0.5, 2.6) * (1 - ramp(t, 4.4, 6.6))
+  // Muốn lệch đi thì đánh lái một chiều, muốn trở về thì đánh chiều ngược lại.
+  const push = ramp(t, 0, 0.5) * (1 - ramp(t, 2, 2.8)) - ramp(t, 4.1, 4.6) * (1 - ramp(t, 6, 6.8))
+  const side = move % 2 ? 1 : -1
+  if (move <= 2) return { ...still, bank: 28 * side * lean, aileron: 22 * side * push }
+  if (move <= 4) return { ...still, nose: 7 * side * lean, elevator: 18 * side * push }
+  return { ...still, yaw: 9 * side * lean, rudder: 20 * side * ramp(t, 0, 0.6) * (1 - ramp(t, 4.2, 5.2)) }
+}
+/** Trạng thái cánh tà và càng lúc bay thử; chúng chạy từ từ nên không nằm trong `Controls`. */
+export interface Wings { slat: number; flap: number; clMax: number; gear: number }
+/** Đưa cảnh `m` ra ngoài trời. `sky` đi từ 0 tới 1; `behind` là mức máy quay đã vòng ra sau. */
+export function takeToSky(m: Moment, sky: number, flight: Flight, now: Aloft, w: Wings, control: ReturnType<typeof steer>, behind = 0): Moment {
+  if (sky <= 0) return m
+  const k = ease(sky)
+  const alpha = alphaFor(now.cl, w.flap, w.clMax, now.mach)
+  const path = Math.asin(clamp(now.climb / Math.max(40, flight.speed), -0.3, 0.3)) * (180 / Math.PI)
+  return {
+    ...m, sky: k, air: { flight, now },
+    alpha: alpha * k, pitch: mix(m.pitch, alpha + path + control.nose, k), slat: mix(m.slat, w.slat, k), flap: mix(m.flap, w.flap, k), gear: mix(m.gear, w.gear, k),
+    elevator: control.elevator * k, aileron: control.aileron * k, rudder: control.rudder * k, bank: control.bank * k, yaw: control.yaw * k,
+    jet: mix(m.jet, 0.15 + 0.85 * now.power, k), camera: between(m.camera, between(SKY, SKY_BEHIND, ease(behind)), k),
+  }
+}
+/** Câu nhận xét khi bay thử. */
+export function airVerdict(c: Controls, { flight, now }: { flight: Flight; now: Aloft }): { text: string; bad: boolean } {
+  const n = (v: number) => v.toLocaleString('vi-VN', { maximumFractionDigits: 0 })
+  const conf = configAt(c.lever, now.cas)
+  if (now.trouble === 'landed') return { text: flight.fuel > 0 ? 'Đã xuống sát mặt đất. Đẩy tay ga để bay lên' : 'Đã xuống sát mặt đất. Đổ thêm nhiên liệu để bay tiếp', bad: true }
+  if (now.trouble === 'empty') return { text: `Hết nhiên liệu: máy bay lượn xuống, mỗi giây mất ${n(-now.climb)} m độ cao`, bad: true }
+  if (now.cas > conf.vfe + 1) return { text: `Quá nhanh cho cánh tà nấc ${conf.name}: tối đa ${n(conf.vfe)} kt, đang ${n(now.cas)} kt`, bad: true }
+  if (c.gear && now.cas > FACTS.vle.value + 1) return { text: `Quá nhanh khi thả càng: tối đa ${n(FACTS.vle.value)} kt, đang ${n(now.cas)} kt`, bad: true }
+  if (now.trouble === 'thin') return { text: 'Không khí quá loãng so với khối lượng này, phải hạ thấp xuống', bad: true }
+  if (now.trouble === 'sinking') return { text: 'Lực đẩy không đủ: máy bay hạ dần để khỏi thất tốc', bad: true }
+  if (now.trouble === 'weak') return { text: 'Lực đẩy không đủ để leo lên. Đẩy thêm ga', bad: false }
+  if (now.climb > 0.5) return { text: 'Đang leo: lực đẩy thừa đổi thành độ cao', bad: false }
+  if (now.climb < -0.5) return { text: 'Đang hạ độ cao', bad: false }
+  if (now.trouble === 'limited') return { text: 'Đã tới tốc độ tối đa, máy tính tự bớt lực đẩy', bad: false }
+  const odd = now.thrust / now.drag - 1
+  if (odd > 0.02) return { text: 'Lực đẩy lớn hơn lực cản: máy bay nhanh dần', bad: false }
+  if (odd < -0.02) return { text: 'Lực cản lớn hơn lực đẩy: máy bay chậm dần', bad: false }
+  return { text: 'Bốn lực cân bằng: máy bay bay đều', bad: false }
 }
 
 export const tonnes = (newton: number) => newton / G / 1000

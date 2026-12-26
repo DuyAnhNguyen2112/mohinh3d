@@ -8,8 +8,9 @@ import { buildCowlHalf } from './parts/engine'
 import { bellyAt, bottom, hull } from './parts/fuselage'
 import { poseGear } from './parts/gear'
 import { doubleSided, MATERIALS } from './parts/materials'
-import { STAB } from './parts/tail'
-import { FLAPS, onWing, shapeAt, SLATS, SPOILERS } from './parts/wing'
+import { FIN, finEdges, STAB } from './parts/tail'
+import { AILERON } from '../../core/geometry/section'
+import { AILERONS, FLAPS, onWing, shapeAt, SLATS, SPOILERS } from './parts/wing'
 
 const DEG = Math.PI / 180
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z)
@@ -63,6 +64,10 @@ export interface Rig {
   gear(t: number): void
   /** Bánh lái độ cao, độ; dương là mép sau hất lên. */
   elevator(deg: number): void
+  /** Cánh liệng, độ; dương là bên trái hất lên, bên phải cụp xuống. */
+  ailerons(deg: number): void
+  /** Bánh lái hướng, độ; dương là mép sau lệch sang trái. */
+  rudder(deg: number): void
   /** Tháo rời, mỗi số từ 0 tới 1. `spread` là độ xòe của các mảnh nhỏ trên cánh. */
   apart(body: number, wing: number, engine: number, spread: number): void
   /** Xẻ dọc vỏ động cơ thứ `i` (0 trái, 1 phải), từ 0 kín tới 1 mở hẳn. Gọi trước `apart`. */
@@ -87,8 +92,13 @@ export function rigAircraft({ root, pieces }: Aircraft): Rig {
     const [p, q] = [z0, z1].map((z) => onWing(z, [0.665, shapeAt(z).up(0.665)])) as [Vector3, Vector3]
     return { mesh: g.children[i]!, i, at: p, axis: q.sub(p).normalize() }
   })))
+  const [rollA, rollB] = AILERONS[0].map((z) => onWing(z, [AILERON, shapeAt(z).up(AILERON) / 2 + shapeAt(z).lo(AILERON) / 2])) as [Vector3, Vector3]
+  const rollAxis = rollB.clone().sub(rollA).normalize()
+  const rolls = pieces.wings.flatMap((wing) => partIn(wing, 'ailerons').map((g) => ({ mesh: g.children[0]!, side: wing.scale.z < 0 ? -1 : 1 })))
   const elevators = root.children.filter((c) => c.userData.part === 'elevators')
   const hinge = [1, 5.8].map((z) => v(STAB.x + z * STAB.sweepTan + 0.7 * (STAB.root + ((STAB.tip - STAB.root) * z) / STAB.reach), STAB.y + z * Math.tan(STAB.dihedral), z))
+  const [rudderFoot, rudderTop] = [0.1, 0.95].map((t) => { const y = FIN.y + t * FIN.reach; return v(finEdges(y).hinge, y, 0) }) as [Vector3, Vector3]
+  const rudderAxis = rudderTop.clone().sub(rudderFoot).normalize()
   const hingeAxis = hinge[1]!.clone().sub(hinge[0]!).normalize()
 
   // --- càng và cửa càng ---
@@ -207,6 +217,13 @@ export function rigAircraft({ root, pieces }: Aircraft): Rig {
         s.visible = doors > 0.001
         swing(s.children[1]!, b.hinge, b.axis, b.sign * 86 * DEG * doors)
       }
+    },
+    ailerons(deg) {
+      for (const a of rolls) swing(a.mesh, rollA, rollAxis, a.side * deg * DEG)
+    },
+    rudder(deg) {
+      // Hình sen bên phải nằm trong nhóm lật gương, nên phải xoay ngược dấu mới đi cùng tấm bánh lái.
+      for (const r of rudders) for (const m of r.children) swing(m, rudderFoot, rudderAxis, -Math.sign(r.scale.z) * deg * DEG)
     },
     elevator(deg) {
       for (const e of elevators) for (const m of e.children) swing(m, hinge[0]!, hingeAxis, deg * DEG)
