@@ -13,7 +13,7 @@ export interface MachineEntry {
 
 export const MACHINES: MachineEntry[] = [
   {
-    id: 'may-bay', name: 'Máy bay', note: 'Tháo rời, thử trong hầm gió',
+    id: 'may-bay', name: 'Máy bay', note: 'Tháo rời, thử hầm gió, bay thử',
     load: () => import('./airliner').then((m) => m.airliner),
     page: lazy(() => import('./airliner/show/AirlinerPage')),
   },

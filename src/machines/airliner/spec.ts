@@ -59,10 +59,16 @@ export const SOURCES = {
     title: 'Pratt & Whitney PW1000G, bảng thông số PW1100G-JM', publisher: 'Wikipedia', accessed,
     url: 'https://en.wikipedia.org/wiki/Pratt_%26_Whitney_PW1000G',
   },
+  openap: {
+    title: 'OpenAP 2.6.2, số liệu A320neo (a20n) và động cơ PW1127G-JM', publisher: 'TU Delft', issued: 'Bản 2.6.2', accessed: '2026-12-26',
+    url: 'https://github.com/junzis/openap',
+  },
 } satisfies Record<string, Source>
 
 type SourceId = keyof typeof SOURCES
 const from = (source: SourceId, value: number, unit: string, note?: string): Fact => ({ value, unit, confidence: 'verified', source, note })
+/** Lấy từ bộ dữ liệu mở OpenAP của TU Delft: nguồn thứ cấp, tổng hợp từ dữ liệu bay và ngân hàng khí thải ICAO. */
+const openap = (value: number, unit: string, note: string): Fact => ({ value, unit, confidence: 'estimated', source: 'openap', note })
 /** Số đo từ hai ảnh chụp thật: giải vị trí máy ảnh theo các kích thước đã biết rồi suy ra điểm trong không gian. */
 const measured = (value: number, note: string): Fact => ({ value, unit: 'm', confidence: 'estimated', source: 'photoA', note: `${note}. Đo từ hai ảnh VN-A514 và VN-A515, sai số cỡ 5 tới 10 cm` })
 
@@ -144,6 +150,21 @@ export const FACTS = {
   fanDiameter: { value: 2.06, unit: 'm', confidence: 'estimated', source: 'pw1000g', note: 'Đường kính quạt 81 inch. Nguồn thứ cấp, mới đọc qua trích dẫn của công cụ tìm kiếm' },
   fanBlades: { value: 20, unit: 'cánh', confidence: 'estimated', source: 'pw1000g', note: 'Số cánh quạt. Nguồn thứ cấp, mới đọc qua trích dẫn của công cụ tìm kiếm' },
   spoolTime: { value: 1.8, unit: 's', confidence: 'assumed', note: 'Hằng số thời gian tăng, giảm vòng quay' },
+  // --- bay thử: khối lượng, lực cản, động cơ và nhiên liệu ---
+  emptyWeight: openap(44300, 'kg', 'Khối lượng máy bay rỗng sẵn sàng bay (OEW)'),
+  fuelDensity: { value: 0.8, unit: 'kg/lít', confidence: 'assumed', note: 'Một lít nhiên liệu nặng bao nhiêu; thay đổi theo nhiệt độ và loại dầu' },
+  dragZero: openap(0.017, '', 'Hệ số cản khi chưa có lực nâng (CD0), cánh thu gọn'),
+  dragInduced: openap(0.038, '', 'Hệ số k: lực cản sinh ra cùng lực nâng, CD = CD0 + k·CL²'),
+  dragGear: openap(0.017, '', 'Hệ số cản thêm vào khi thả càng'),
+  dragFlapArea: openap(0.17, '', 'Diện tích phần cánh có cánh tà sau so với cả cánh, dùng tính lực cản của cánh tà'),
+  dragFlapChord: openap(0.176, '', 'Bề rộng cánh tà sau so với bề rộng cánh, dùng tính lực cản của cánh tà'),
+  wingThickness: { value: 0.12, unit: '', confidence: 'assumed', source: 'openap', note: 'Bề dày cánh so với bề rộng, dùng tính lực cản khi gần tốc độ âm thanh. OpenAP cũng lấy số mặc định này' },
+  fuelIdle: openap(0.08, 'kg/s', 'Nhiên liệu mỗi động cơ đốt ở 7% lực đẩy, đứng yên trên mặt đất'),
+  fuelApproach: openap(0.2322, 'kg/s', 'Nhiên liệu mỗi động cơ đốt ở 30% lực đẩy, đứng yên trên mặt đất'),
+  fuelClimb: openap(0.67, 'kg/s', 'Nhiên liệu mỗi động cơ đốt ở 85% lực đẩy, đứng yên trên mặt đất'),
+  fuelTakeoff: openap(0.8, 'kg/s', 'Nhiên liệu mỗi động cơ đốt khi hết ga, đứng yên trên mặt đất'),
+  thrustMach: { value: 0.49, unit: '', confidence: 'estimated', note: 'Lực đẩy tối đa giảm theo căn bậc hai của số Mach nhân số này. Công thức gần đúng cho động cơ nhiều gió vòng ngoài; ở tầm bay bằng lệch khoảng 4 tới 11% so với OpenAP' },
+  fuelMach: { value: 0.45, unit: '1/giờ', confidence: 'estimated', note: 'Mức tốn nhiên liệu tăng theo số Mach. Công thức gần đúng; khi bay bằng ở 35 000 ft lệch khoảng 12% so với OpenAP' },
 } satisfies Record<string, Fact>
 
 /** Đỉnh cánh đuôi đứng cao 7,96 m so với tâm thân, nên mặt đất nằm ở phần còn lại của chiều cao máy bay. */

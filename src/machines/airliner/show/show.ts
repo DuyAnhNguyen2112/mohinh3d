@@ -9,18 +9,24 @@ import { SHARKLET_FRONT, SPOILERS } from '../parts/wing'
 import { FACTS, GROUND } from '../spec'
 import { rigAircraft } from '../rig'
 import type { Anchor } from '../../../core/machine'
-import { between, type Live, type Moment, momentAt, type Place, settled, type Shot, type Tunnel, TUNNEL_START } from './story'
+import { aloft, type Controls, CONTROLS_START, type Flight, FLIGHT_START, fly } from '../physics/flight'
+import { configAt } from '../physics/lift'
+import { buildClouds, buildForces, DAYLIGHT, type Force, type ForceState } from './air'
+import { between, type Live, type Moment, momentAt, MOVE_PARTS, MOVE_TIME, type Place, settled, type Shot, steer, takeToSky, type Tunnel, TUNNEL_START, type Wings } from './story'
 import { BANKS, buildLamps, buildSky, hallStages } from './surroundings'
 import { buildWind, SLOW, type Wind } from './wind'
 
 const DEG = Math.PI / 180
 /** Máy bay ngóc mũi quanh bánh chính. */
 const PIVOT = new Vector3(FACTS.noseGearX.value + FACTS.wheelBase.value, GROUND, 0)
+const CENTRE = new Vector3(17.5, 0, 0)
 const PIN_SLACK = 110
 /** Chiều cao thanh tên máy bay ở mép trên, px. Màn hình hẹp thì tên và nút xếp thành hai hàng. */
 export const header = (width: number) => (width <= 700 ? 112 : 72)
 /** Độ phủ xanh lá của bộ phận đang trỏ: đủ để nhận ra, vẫn thấy màu sơn và logo bên dưới. */
 const HIGHLIGHT = 0.22
+/** Cánh lái đang động thì tô đậm hơn, vì chúng nhỏ và phần lớn sơn trắng. */
+const MOVING = 1
 interface Pin { id: string; at: Vector3; group: Object3D }
 
 export class Show {
@@ -30,6 +36,8 @@ export class Show {
   onPick: (id: string | null) => void = () => {}
   /** Đang phóng vào một bộ phận hay đang nhìn toàn cảnh. */
   onFocus: (id: string | null) => void = () => {}
+  /** Chỗ đặt chữ của bốn mũi tên lực, px; `shown` là độ đậm. */
+  onForces: (tips: { x: number; y: number }[], shown: number) => void = () => {}
   reaching: (x: number, y: number) => boolean = () => false
 
   private readonly renderer: WebGLRenderer
@@ -38,7 +46,9 @@ export class Show {
   private readonly craft = new Group()
   private readonly plane = buildAircraft()
   private readonly rig = rigAircraft(this.plane)
-  private readonly sky = buildSky()
+  private readonly dome = buildSky()
+  private readonly clouds = buildClouds()
+  private readonly forces = buildForces()
   private readonly floor: Group
   private readonly lamps = buildLamps(SHARKLET_FRONT[4]!.clone().add(new Vector3(0, 0, 0.1)), new Vector3(FACTS.length.value, 1.34, 0))
   private readonly halls: Texture[]
@@ -99,7 +109,7 @@ export class Show {
     this.floor = hangarFloor(size * 2.6, 7.5)
     this.floor.position.set(17, GROUND, 0)
     scenery.traverse((o) => { o.receiveShadow = true })
-    this.scene.add(this.sky.mesh, this.floor, scenery, this.craft, this.sky2)
+    this.scene.add(this.dome.mesh, this.floor, scenery, this.craft, this.sky2, this.clouds.mesh, this.forces.group)
     // Người đứng cạnh để so kích thước không bay theo máy bay.
     this.scene.add(pieces.person)
 
@@ -153,6 +163,11 @@ export class Show {
   /** Tháo rời toàn bộ hoặc ráp lại. */
   apart(on: boolean) { this.open = on; this.overview() }
   setTunnel(t: Tunnel) { this.tunnel = t }
+  setControls(c: Controls) { this.controls = c }
+  /** Đổ nhiên liệu tới mức này, tấn. */
+  refuel(tonnes: number) { this.flight = { ...this.flight, fuel: tonnes } }
+  /** Bắt đầu một động tác lái. */
+  steer(move: number) { this.move = move; this.moveAt = 0 }
   hold(on: boolean) {
     this.held = on
     if (on && this.hovered) { this.picked = this.hovered; this.hovered = null }
@@ -220,6 +235,13 @@ export class Show {
     for (const key of Object.keys(goal) as (keyof Live)[]) this.live[key] += (goal[key] - this.live[key]) * k
     const towards = (v: number, goal: boolean, seconds: number) => v + MathUtils.clamp((goal ? 1 : 0) - v, still ? -1 : -dt / seconds, still ? 1 : dt / seconds)
     this.inside = towards(this.inside, this.place === 'ham', 3)
+    this.sky = towards(this.sky, this.place === 'bay', 2.6)
+    if (this.place === 'bay') this.flight = fly(this.flight, this.controls, dt)
+    // Mây trôi chậm hơn thật cho dễ nhìn; thấp thì mây gần nên thấy trôi nhanh hơn.
+    this.drift += (this.flight.speed * dt) / 6
+    this.moveAt += dt
+    if (this.moveAt > MOVE_TIME) this.move = 0
+    this.behind = towards(this.behind, this.move > 0, 1.6)
     this.apartLive = towards(this.apartLive, this.open, 2.6)
     this.gearLive = towards(this.gearLive, this.tunnel.gear, 4)
     this.cowlLive.forEach((v, i) => { this.cowlLive[i] = towards(v, this.cowl === i, 1.8) })
@@ -230,7 +252,14 @@ export class Show {
       this.footer += (this.footerTo - this.footer) * k
       this.camera.setViewOffset(this.host.clientWidth, this.host.clientHeight, 0, (this.footer - header(this.host.clientWidth)) / 2, this.host.clientWidth, this.host.clientHeight)
     }
-    const m = momentAt(this.inside, this.apartLive, this.gearLive, this.live)
+    const now = aloft(this.flight, this.controls)
+    const w = this.wings
+    const conf = configAt(this.controls.lever, now.cas)
+    for (const key of ['slat', 'flap', 'clMax'] as const) w[key] += (conf[key] - w[key]) * (still ? 1 : 1 - Math.exp(-dt * 1.4))
+    w.gear = towards(w.gear, this.controls.gear, 4)
+    const helm = steer(this.move, this.moveAt)
+    for (const key of Object.keys(helm) as (keyof typeof helm)[]) this.helm[key] += (helm[key] - this.helm[key]) * (1 - Math.exp(-dt * 7))
+    const m = takeToSky(momentAt(this.inside, this.apartLive, this.gearLive, this.live), this.sky, this.flight, now, w, this.helm, this.behind)
     this.pose(m, dt)
     if (this.pointer) this.hoverAt(this.pointer)
     this.pointer = null
@@ -238,36 +267,51 @@ export class Show {
     this.paint(dt)
     if ((this.since += dt) > 0.09) { this.since = 0; this.onMoment(m) }
     this.renderer.render(this.scene, this.camera)
+    if (this.forces.group.visible) this.onForces(this.tips.map((t) => this.onScreen(t)), MathUtils.smoothstep(this.sky, 0.8, 1))
   }
   private gearLive = 0
+  private sky = 0
+  private controls: Controls = CONTROLS_START
+  private flight: Flight = FLIGHT_START
+  private readonly wings: Wings = { slat: 0, flap: 0, clMax: configAt(0, 0).clMax, gear: 0 }
+  private move = 0
+  private moveAt = 0
+  /** Cánh lái và thân đi theo động tác lái, mượt cả khi đổi giữa chừng. */
+  private readonly helm = steer(0, 0)
+  private drift = 0
+  private behind = 0
   private apartLive = 0
   /** Động cơ đang được xẻ vỏ (0 trái, 1 phải), và mức mở của từng chiếc. */
   private cowl: number | null = null
   private readonly cowlLive = [0, 0]
 
   private pose(m: Moment, dt: number) {
-    const day = m.lights
+    const day = Math.max(m.lights, m.sky)
     const night = 1 - day
     const { root, scenery, pieces, rotors } = this.plane
     this.rig.flaps(m.flap, m.slat)
     this.rig.spoilers(m.spoilers)
     this.rig.gear(m.gear)
     this.rig.elevator(m.elevator)
+    this.rig.ailerons(m.aileron)
+    this.rig.rudder(m.rudder)
     this.cowlLive.forEach((t, i) => this.rig.cowl(i, t))
     this.rig.apart(m.body, m.wing, m.engine, m.spread)
     this.rig.night(MathUtils.smoothstep(night, 0.4, 1))
     this.travel += (m.speed * dt) / SLOW
     for (const r of rotors) r.rotation.x += dt * (0.5 + 7 * m.jet) * (m.engine > 0.02 ? 0.35 : 1)
 
-    this.craft.rotation.z = -m.pitch * DEG
-    this.craft.position.copy(PIVOT).sub(PIVOT.clone().applyAxisAngle(new Vector3(0, 0, 1), -m.pitch * DEG))
+    // Trong hầm gió máy bay ngóc quanh bánh chính, ngoài trời thì xoay quanh trọng tâm.
+    const pivot = PIVOT.clone().lerp(CENTRE, m.sky)
+    this.craft.rotation.set(m.bank * DEG, m.yaw * DEG, -m.pitch * DEG, 'YZX')
+    this.craft.position.copy(pivot).sub(pivot.clone().applyEuler(this.craft.rotation))
     root.updateMatrixWorld()
 
     // Đèn xưởng tắt từng dãy một.
     const bank = Math.round(day * BANKS)
     if (bank !== this.hallAt) { this.hallAt = bank; this.scene.environment = this.halls[bank]! }
     const lit = this.lit += (bank / BANKS - this.lit) * (1 - Math.exp(-dt * 9))
-    this.sky.uniforms.uDay.value = lit
+    this.dome.uniforms.uDay.value = lit
     this.host.style.setProperty('--lit', lit.toFixed(3))
     this.scene.environmentIntensity = 0.72 + 0.55 * (1 - lit)
     this.sky2.intensity = 0.3 + 0.2 * lit
@@ -275,12 +319,14 @@ export class Show {
     this.sun.intensity = 1.25 + 0.85 * lit
     this.sun.color.set('#cfe8f6').lerp(new Color('#fffaf0'), lit)
     this.rim.intensity = 3.2 * (1 - lit)
-    const onFloor = MathUtils.smoothstep(lit, 0.02, 0.5)
+    const onFloor = MathUtils.smoothstep(lit, 0.02, 0.5) * (1 - MathUtils.smoothstep(m.sky, 0, 0.3))
     this.floor.visible = scenery.visible = pieces.person.visible = onFloor > 0.01
     const paint = (this.floor.children[0] as Mesh).material as unknown as { uniforms: { uColor: { value: Color }; uLine: { value: Color } } }
     paint.uniforms.uColor.value.set(PALETTE.floor).multiplyScalar(0.12 + 0.88 * lit)
     paint.uniforms.uLine.value.set(PALETTE.joint).multiplyScalar(0.12 + 0.88 * lit)
     scenery.traverse((o) => { if (o instanceof Mesh) { (o.material as MeshStandardMaterial).transparent = true; (o.material as MeshStandardMaterial).opacity = onFloor } })
+
+    this.fly(m)
 
     const dark = 1 - lit
     this.lamps.set(this.clock, dark * (m.body > 0.02 ? 0 : 1))
@@ -309,7 +355,7 @@ export class Show {
     // Bảng nút chiếm nhiều chiều cao thì lùi máy quay một chút cho máy bay vừa phần còn lại.
     const { clientWidth: w, clientHeight: h } = this.host
     const room = (h - this.footer - header(w)) / w
-    let shot = { ...m.camera, distance: m.camera.distance * MathUtils.clamp(0.36 / room, 1, 1.4) * (1 + 0.011 * Math.max(0, Math.abs(m.alpha) - 6)) }
+    let shot = { ...m.camera, distance: m.camera.distance * MathUtils.clamp(0.36 / room, 1, 1.4) * (1 + 0.011 * Math.max(0, Math.abs(m.alpha) - 6)) * (w < 700 ? 1 + 0.2 * m.sky : 1) }
     if (this.closeUp && this.near > 0) {
       this.craft.updateMatrixWorld()
       const at = this.craft.localToWorld(new Vector3(...this.closeUp.target)).toArray() as Shot['target']
@@ -319,16 +365,42 @@ export class Show {
     const target = new Vector3(...shot.target)
     const d = shot.distance * this.zoom
     this.camera.position.set(target.x - d * Math.cos(el) * Math.cos(az), target.y + d * Math.sin(el), target.z + d * Math.cos(el) * Math.sin(az))
-    if (day > 0.5) this.camera.position.y = Math.max(this.camera.position.y, GROUND + 0.5)
+    if (day > 0.5 && m.sky < 0.5) this.camera.position.y = Math.max(this.camera.position.y, GROUND + 0.5)
     this.camera.lookAt(target)
     const near = MathUtils.clamp(d * 0.03, 0.15, 1.5)
     if (Math.abs(near - this.camera.near) > 0.02) { this.camera.near = near; this.camera.updateProjectionMatrix() }
   }
   private lit = 1
 
+  /** Trời, mây và bốn mũi tên lực khi bay thử. */
+  private fly(m: Moment) {
+    const { uniforms, mesh } = this.clouds
+    const height = (m.air?.flight.altitude ?? 0) / FACTS.ceiling.value
+    this.dome.uniforms.uSky.value = m.sky
+    this.dome.uniforms.uAirHigh.value.set(DAYLIGHT.high).lerp(new Color(DAYLIGHT.space), 0.75 * height)
+    mesh.visible = m.sky > 0.01
+    mesh.position.y = -34 - 95 * height
+    uniforms.uShow.value = m.sky
+    if (!m.air) { if (this.forces.group.visible) { this.forces.group.visible = false; this.onForces([], 0) } return }
+    uniforms.uShift.value = this.drift
+    const { now } = m.air
+    const at = (x: number, y: number) => this.craft.localToWorld(new Vector3(x, y, 0))
+    this.craft.updateMatrixWorld()
+    const nose = new Vector3(-1, 0, 0).transformDirection(this.craft.matrixWorld)
+    const top = new Vector3(0, 1, 0).transformDirection(this.craft.matrixWorld)
+    const forces: Record<Force, ForceState> = {
+      lift: { newtons: now.weight, from: at(17.5, 2.3), along: top },
+      weight: { newtons: now.weight, from: at(17.5, -2.6), along: new Vector3(0, -1, 0) },
+      thrust: { newtons: now.thrust, from: at(-0.7, -0.4), along: nose },
+      drag: { newtons: now.drag, from: at(38.2, 1.2), along: nose.clone().negate() },
+    }
+    this.tips = this.forces.set(forces, MathUtils.smoothstep(m.sky, 0.75, 1))
+  }
+  private tips: Vector3[] = []
+
   private paint(dt: number) {
     const e = reducedMotion() ? 1 : 1 - Math.exp(-dt * 16)
-    for (const [id, mix] of this.mixes) mix.value += ((id === this.active && id !== this.focus?.id ? HIGHLIGHT : 0) - mix.value) * e
+    for (const [id, mix] of this.mixes) mix.value += ((id === MOVE_PARTS[this.move] ? MOVING : id === this.active && id !== this.focus?.id ? HIGHLIGHT : 0) - mix.value) * e
   }
 
   private point(dt: number) {
