@@ -103,6 +103,8 @@ export class Viewer<S = unknown> {
   /** Bộ phận đang được chỉ tới: cái con trỏ đang chạm, không có thì cái đang chọn. */
   onActive: (id: string | null) => void = () => {}
   onCallout: (point: CalloutPoint) => void = () => {}
+  /** Con trỏ vừa rời bộ phận, đang ở (x, y): có phải nó đang đi sang nhãn không? Phải thì nhãn được giữ lại. */
+  reaching: (x: number, y: number) => boolean = () => false
   /** Tắt ở trang chủ, nơi bấm vào máy là mở trang chứ không chọn bộ phận. */
   highlight = true
 
@@ -123,6 +125,7 @@ export class Viewer<S = unknown> {
   private hovered: Pin | null = null
   private selected: string | null = null
   private selectedPin: Pin | null = null
+  private held = false
   private active: string | null = null
   private readonly pinAt = new Vector3()
 
@@ -214,6 +217,15 @@ export class Viewer<S = unknown> {
 
   select(id: string | null) {
     this.selected = id
+  }
+
+  /** Giữ nhãn ở bộ phận đang chỉ, trong lúc người dùng đọc phần giải thích dài: trỏ vào chỗ khác không đổi nhãn. */
+  hold(on: boolean) {
+    this.held = on
+    if (!on || !this.hovered) return
+    this.selectedPin = this.hovered
+    this.selected = this.hovered.id
+    this.hovered = null
   }
 
   /** Bay tới góc nhìn đẹp nhất của một bộ phận, chọn chiếc gần người xem nhất. */
@@ -318,13 +330,14 @@ export class Viewer<S = unknown> {
   private hover(pointer: Vector2) {
     const pin = this.pinUnder(pointer)
     this.renderer.domElement.style.cursor = pin ? 'pointer' : 'grab'
+    if (this.held) return
+    const x = ((pointer.x + 1) / 2) * this.host.clientWidth
+    const y = ((1 - pointer.y) / 2) * this.host.clientHeight
     if (pin && pin.id === this.hovered?.id) {
       // Vẫn ở trên cùng bộ phận: giữ nguyên chỗ chỉ cho nhãn đứng yên, trừ khi con trỏ đã đi xa.
       const now = this.onScreen(this.hovered.at)
-      const x = ((pointer.x + 1) / 2) * this.host.clientWidth
-      const y = ((1 - pointer.y) / 2) * this.host.clientHeight
       if (Math.hypot(now.x - x, now.y - y) < PIN_SLACK) return
-    }
+    } else if (this.hovered && this.reaching(x, y)) return
     this.hovered = pin
   }
 
@@ -342,7 +355,7 @@ export class Viewer<S = unknown> {
     const p = this.onScreen(this.pinAt)
     const towards = this.camera.position.clone().sub(this.pinAt).normalize().dot(pin.from)
     const inside = p.x > 0 && p.y > 0 && p.x < this.host.clientWidth && p.y < this.host.clientHeight
-    this.onCallout({ x: p.x, y: p.y, visible: inside && p.z < 1 && (pin === this.hovered || towards > 0.05) })
+    this.onCallout({ x: p.x, y: p.y, visible: this.held || (inside && p.z < 1 && (pin === this.hovered || towards > 0.05)) })
   }
 
   private onScreen(at: Vector3) {
@@ -381,7 +394,10 @@ export class Viewer<S = unknown> {
       }
       down = null
     })
-    on('pointerleave', () => { this.pointer = new Vector2(9, 9) })
+    // Nghe trên cả khung chứ không chỉ trên hình: con trỏ đi từ hình sang nhãn thì chưa coi là rời đi.
+    const leave = () => { this.pointer = new Vector2(9, 9) }
+    this.host.addEventListener('pointerleave', leave)
+    this.cleanup.push(() => this.host.removeEventListener('pointerleave', leave))
   }
 }
 

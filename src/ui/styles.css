@@ -42,23 +42,38 @@ button { font: inherit; color: inherit; cursor: pointer; }
   position: absolute; left: 0; top: -1.5px; width: 54px; height: 3px; background: var(--ink); transform-origin: 0 50%;
   rotate: var(--lean); animation: reach 0.2s 0.06s cubic-bezier(0.3, 0, 0.2, 1) backwards;
 }
-.callout > div {
-  position: absolute; left: calc(var(--reach-x) - var(--over, 0px)); bottom: var(--reach-y); width: max-content; max-width: 15.5rem;
-  padding: 0.45rem 0.8rem 0.6rem; background: var(--ink); color: var(--panel); border-left: 4px solid var(--select);
+.callout[data-covered='true']::before, .callout[data-covered='true'] i { visibility: hidden; }
+.card {
+  position: absolute; width: max-content; max-width: min(19rem, 100vw - 1rem); padding: 0.55rem 0.9rem 0.35rem;
+  background: var(--ink); color: var(--panel); border-left: 4px solid var(--select); pointer-events: auto; touch-action: pan-y;
   animation: unfold-right 0.26s 0.2s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
 }
-.callout b { display: block; font: 650 1.125rem/1.25 var(--display); font-stretch: 86%; }
-.callout p { margin-top: 0.15rem; font-size: 0.875rem; line-height: 1.4; color: #d5dccb; text-wrap: pretty; }
+.card h2 { font: 650 1.25rem/1.2 var(--display); font-stretch: 86%; text-wrap: wrap; }
+.card h2 span { font: 400 0.9375rem/1.2 var(--body); color: #a9bd95; white-space: nowrap; }
+.card p { margin-top: 0.2rem; font-size: 0.875rem; line-height: 1.45; color: #d5dccb; text-wrap: pretty; }
+.card button {
+  min-height: 2rem; padding: 0; border: 0; background: none; font-size: 0.875rem; font-weight: 600; color: #8fdc9f;
+  text-decoration: underline; text-underline-offset: 0.25em;
+}
+.card button:hover { color: var(--panel); }
+.card :focus-visible { outline-color: var(--panel); }
+/* Phần đang gập không được kéo thẻ rộng ra. */
+.card-more { width: 0; min-width: 100%; display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.28s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.card-more > div { overflow: hidden; }
+.card-more p { padding-top: 0.45rem; margin: 0; }
+.callout[data-open='true'] .card { width: min(22rem, 100vw - 1rem); max-width: none; }
+.callout[data-open='true'] p { font-size: 0.9375rem; line-height: 1.55; }
+.callout[data-open='true'] .card-more { grid-template-rows: 1fr; }
+@media (pointer: coarse) { .card button { min-height: 2.75rem; } }
 .callout[data-side='left'] { --lean: -129deg; }
-.callout[data-side='left'] > div { left: auto; right: calc(var(--reach-x) - var(--over, 0px)); border-left: 0; border-right: 4px solid var(--select); animation-name: unfold-left; }
+.callout[data-side='left'] .card { border-left: 0; border-right: 4px solid var(--select); animation-name: unfold-left; }
 .callout[data-drop='down'] { --lean: 51deg; }
 .callout[data-drop='down'][data-side='left'] { --lean: 129deg; }
-.callout[data-drop='down'] > div { bottom: auto; top: var(--reach-y); }
 @keyframes pin { from { scale: 0; } }
 @keyframes reach { from { scale: 0 1; } }
 @keyframes unfold-right { from { clip-path: inset(0 100% 0 0); translate: -6px 0; } to { clip-path: inset(0); } }
 @keyframes unfold-left { from { clip-path: inset(0 0 0 100%); translate: 6px 0; } to { clip-path: inset(0); } }
-@media (prefers-reduced-motion: reduce) { .callout, .callout::before, .callout i, .callout > div { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .callout, .callout::before, .callout i, .card { animation: none; } .card-more { transition: none; } }
 
 /* Trang chủ */
 .home { position: relative; height: 100%; }
