@@ -2,7 +2,7 @@ import { Group, Mesh, type MeshStandardMaterial, Vector3 } from 'three'
 import type { Point2 } from '../../../core/geometry/airfoil'
 import { linspace } from '../../../core/geometry/curve'
 import { clip, drape, type Flat, flatten, parsePath, polygon, refine } from '../../../core/geometry/decal'
-import { merge, offsetSurface, patch, type Surface } from '../../../core/geometry/surface'
+import { densify, merge, offsetSurface, patch, type Surface } from '../../../core/geometry/surface'
 import { FLEET_NUMBER, LOTUS, MARK_LOTUS, MARK_WORDS, REGISTRATION, SKYTEAM, TYPE_NAME } from '../livery/shapes'
 import { angleAt, proud, skinTop } from './fuselage'
 import { MATERIALS } from './materials'
@@ -41,15 +41,17 @@ export function buildTitles(): Group {
       onSide(s, TYPE_NAME.path, start(26.36, 26.36 + TYPE_NAME.width * 1.58e-4), 0.02, 1.58e-4, MATERIALS.whiteMark),
     ]
   })
-  // Khung chấm trắng vẽ ở hai bên mũi.
-  const [cx, cy, w, h] = [1.73, -0.6, 0.34, 0.36]
-  const dots = ([1, -1] as const).flatMap((s) => linspace(0, 1, 12).slice(0, -1).map((t) => {
+  // Khung chấm trắng quanh tấm xám ở hai bên mũi.
+  const [cx, cy, w, h] = [1.74, -0.605, 0.43, 0.41]
+  const plates = ([1, -1] as const).map((s) => patch(proud(0.005),
+    densify([[-0.09, 0.095], [0.09, 0.095], [0.09, -0.095], [-0.09, -0.095]], 0.05, true).map(([u, v]): Point2 => [cx + u, s * angleAt(cx + u, cy + v)]), true, 2))
+  const dots = ([1, -1] as const).flatMap((s) => linspace(0, 1, 20).slice(0, -1).map((t) => {
     const q = t * 4
     const [u, v] = q < 1 ? [q - 0.5, 0.5] : q < 2 ? [0.5, 1.5 - q] : q < 3 ? [2.5 - q, -0.5] : [-0.5, q - 3.5]
     const x = cx + u * w
     return patch(proud(0.005), linspace(0, Math.PI * 2, 8).slice(0, -1).map((a): Point2 => [x + 0.016 * Math.cos(a), s * (angleAt(x, cy + v * h) + 0.016 * Math.sin(a))]), true, 1)
   }))
-  return part('fuselage', ...meshes, new Mesh(merge(dots), MATERIALS.whiteMark))
+  return part('fuselage', ...meshes, new Mesh(merge(dots), MATERIALS.whiteMark), new Mesh(merge(plates), MATERIALS.grayMark))
 }
 
 /** Mặt trái của cánh đuôi đứng nhìn từ bên hông: (x, y) → điểm trên cánh đuôi. */

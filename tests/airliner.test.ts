@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { initialParams } from '../src/core/machine'
 import { partOf } from '../src/core/viewer'
 import { airliner } from '../src/machines/airliner'
-import { skinTop } from '../src/machines/airliner/parts/fuselage'
+import { angleAt, skin, skinTop } from '../src/machines/airliner/parts/fuselage'
 import { FIN, STAB, type trapezoid } from '../src/machines/airliner/parts/tail'
 import { chordAt, leadingEdge, WING } from '../src/machines/airliner/parts/wing'
 import { fanRpm, shaftRpm, spool, tipSpeed } from '../src/machines/airliner/physics/spool'
@@ -78,6 +78,13 @@ describe('hình dáng khớp số liệu công bố', () => {
     const quarter = (z: number) => leadingEdge(z) + chordAt(z) / 4
     const sweep = (Math.atan((quarter(WING.semi) - quarter(WING.kink)) / (WING.semi - WING.kink)) * 180) / Math.PI
     expect(Math.abs(sweep - FACTS.wingSweep.value)).toBeLessThan(0.6)
+  })
+  it('mũi đi qua các điểm đo được từ ảnh thật, trong sai số đo 10 cm', () => {
+    // [x, độ cao, bề ngang]: góc kính buồng lái và tấm xám ở mũi, giao từ hai hoặc ba máy ảnh.
+    const seen = [[2.61, 0.96, 0.99], [2.62, 0.43, 1.24], [2.75, 0.43, 1.34], [3.2, 0.84, 1.3], [3.2, 0.46, 1.45], [1.75, -0.6, 1.17]] as const
+    for (const [x, y, z] of seen) expect(Math.abs(skin(x, angleAt(x, y)).z - z), `${x}, ${y}`).toBeLessThan(0.1)
+    // Chóp mũi tù: lùi 10 cm đã dày hơn nửa mét.
+    expect(skin(0.1, 0).y - skin(0.1, Math.PI).y).toBeGreaterThan(0.55)
   })
   it('cánh đuôi có đúng diện tích và đỉnh nằm ở chiều cao máy bay', () => {
     // Cánh đuôi đứng đo từ ảnh: phần nhô khỏi lưng thân phải khớp diện tích công bố.

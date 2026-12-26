@@ -27,6 +27,10 @@ export const SOURCES = {
     title: 'Ảnh VN-A514 tại sân bay Nội Bài', publisher: 'Wikimedia Commons', issued: 'Chụp 29/03/2025', accessed,
     url: 'https://commons.wikimedia.org/wiki/File:VN-A514_HAN_290325.jpg',
   },
+  photoNose: {
+    title: 'Ảnh mũi A320 HB-IHY của Edelweiss Air, dùng để đo biên dạng mũi', publisher: 'Aeroprints.com, Wikimedia Commons', issued: 'Chụp 23/01/2014', accessed,
+    url: 'https://commons.wikimedia.org/wiki/File:HB-IHY_Airbus_A320_edelweiss_Nose_(12698871015).jpg',
+  },
   nasaLift: {
     title: 'Lift Equation', publisher: 'NASA Glenn Research Center', accessed,
     url: 'https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/lift-equation/',

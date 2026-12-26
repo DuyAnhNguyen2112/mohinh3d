@@ -30,7 +30,7 @@ export const MATERIALS = {
   dark: standard('#33393a', 0.55, 0.25),
   seam: new MeshStandardMaterial({ color: '#0b3d55', roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
   wingSeam: new MeshStandardMaterial({ color: '#7d8583', roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
-  glass: new MeshPhysicalMaterial({ color: '#141c20', roughness: 0.06, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03 }),
+  glass: new MeshPhysicalMaterial({ color: '#25323a', roughness: 0.06, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 0.55 }),
   port: new MeshStandardMaterial({ color: '#d4281c', emissive: '#d4281c', emissiveIntensity: 0.5, roughness: 0.25 }),
   starboard: new MeshStandardMaterial({ color: '#1d9a4b', emissive: '#1d9a4b', emissiveIntensity: 0.5, roughness: 0.25 }),
   lamp: new MeshStandardMaterial({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0.35, roughness: 0.2 }),

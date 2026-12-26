@@ -107,14 +107,14 @@ export function buildAircraft(): Aircraft {
 
   const anchors: Record<string, Anchor[]> = {
     fuselage: [one(skin(15, 0.5), v(-0.4, 0.32, 1), 27)],
-    cockpit: [one(skin(2.3, 0.3), v(-1, 0.4, 0.75), 4.2)],
+    cockpit: [one(skin(1.95, 0.45), v(-1, 0.3, 0.8), 4.2)],
     windows: both(skin(10.43, 1.257), v(-0.3, 0.15, 1), 5.5),
     doors: both(skin(DOORS[0]!.x, 1.3), v(-0.35, 0.1, 1), 4),
     cargo: [one(skin(8.35, -2.2), v(-0.3, -0.05, -1), 4.5)],
     fairing: both(v(20.4, -1.6, 1.85), v(0.35, -0.08, 1), 9),
     apu: [one(v(FACTS.length.value, 1.3, 0), v(1, 0.25, 0.7), 2.6)],
     antenna: [one(skin(5.4, 0).add(v(0.1, 0.28, 0)), v(-0.4, 0.45, 1), 2.4)],
-    pitot: both(skin(1.75, 1.62).add(v(-0.1, 0, 0.12)), v(-0.6, 0.1, 1), 1.8),
+    pitot: both(skin(2.97, 2.26).add(v(-0.1, -0.08, 0.1)), v(-0.6, -0.12, 1), 1.8),
     lights: both(onWing(16.5, [0.03, 0.01]).add(v(0, 0.03, 0)), v(-1, 0.35, 0.6), 2.6),
     wing: both(wingPoint(9.6, 0.4), v(-0.35, 0.8, 0.55), 17),
     slats: both(wingPoint(9.9, 0.03), v(-1, 0.45, 0.35), 8),
