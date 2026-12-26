@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { initialParams } from '../src/core/machine'
 import { partOf } from '../src/core/viewer'
 import { airliner } from '../src/machines/airliner'
-import { FIN, STAB, trapezoid } from '../src/machines/airliner/parts/tail'
+import { angleAt, skin, skinTop } from '../src/machines/airliner/parts/fuselage'
+import { FIN, STAB, type trapezoid } from '../src/machines/airliner/parts/tail'
 import { chordAt, leadingEdge, WING } from '../src/machines/airliner/parts/wing'
-import { rpm, spool, tipSpeed } from '../src/machines/airliner/physics/spool'
+import { fanRpm, shaftRpm, spool, tipSpeed } from '../src/machines/airliner/physics/spool'
 import { FACTS, GROUND } from '../src/machines/airliner/spec'
 
 describe('nội dung và nguồn', () => {
@@ -24,6 +25,12 @@ describe('nội dung và nguồn', () => {
     expect([...built].sort()).toEqual(described)
     expect(Object.keys(view.anchors).sort()).toEqual(described)
   })
+  it('câu giải thích dưới tên đủ ngắn để đọc trong một cái liếc', () => {
+    for (const p of airliner.parts) {
+      expect(p.hint.length, p.id).toBeGreaterThan(10)
+      expect(p.hint.length, p.id).toBeLessThanOrEqual(50)
+    }
+  })
 })
 
 describe('trục quạt', () => {
@@ -32,11 +39,16 @@ describe('trục quạt', () => {
     for (let t = 0; t < seconds - 1e-9; t += dt) s = spool(s, throttle, dt)
     return s
   }
-  it('đạt 5 000 vòng/phút khi đẩy hết ga', () => {
-    expect(rpm(run(20, 100, 30, 0.1))).toBeCloseTo(5000, 0)
+  it('hết ga thì trục đạt 10 047 vòng/phút, còn quạt sau hộp số chỉ khoảng 3 281', () => {
+    const s = run(20, 100, 30, 0.1)
+    expect(shaftRpm(s)).toBeCloseTo(10047, 0)
+    expect(fanRpm(s)).toBeCloseTo(3280.7, 0)
   })
-  it('đầu cánh quạt vượt tốc độ âm thanh (340 m/s) khi hết ga', () => {
-    expect(tipSpeed({ n1: 100 })).toBeCloseTo(454.2, 0)
+  it('thả hết ga thì trục về mức không tải 1 750 vòng/phút', () => {
+    expect(shaftRpm(run(100, 0, 40, 0.1))).toBeCloseTo(1750, 0)
+  })
+  it('nhờ hộp số, đầu cánh quạt chỉ nhỉnh hơn tốc độ âm thanh (340 m/s) khi hết ga', () => {
+    expect(tipSpeed({ n1: 100 })).toBeCloseTo(353.9, 0)
   })
   it('kết quả không phụ thuộc tốc độ khung hình', () => {
     expect(run(20, 80, 3, 1 / 120).n1).toBeCloseTo(run(20, 80, 3, 0.1).n1, 6)
@@ -67,9 +79,19 @@ describe('hình dáng khớp số liệu công bố', () => {
     const sweep = (Math.atan((quarter(WING.semi) - quarter(WING.kink)) / (WING.semi - WING.kink)) * 180) / Math.PI
     expect(Math.abs(sweep - FACTS.wingSweep.value)).toBeLessThan(0.6)
   })
+  it('mũi đi qua các điểm đo được từ ảnh thật, trong sai số đo 10 cm', () => {
+    // [x, độ cao, bề ngang]: góc kính buồng lái và tấm xám ở mũi, giao từ hai hoặc ba máy ảnh.
+    const seen = [[2.61, 0.96, 0.99], [2.62, 0.43, 1.24], [2.75, 0.43, 1.34], [3.2, 0.84, 1.3], [3.2, 0.46, 1.45], [1.75, -0.6, 1.17]] as const
+    for (const [x, y, z] of seen) expect(Math.abs(skin(x, angleAt(x, y)).z - z), `${x}, ${y}`).toBeLessThan(0.1)
+    // Chóp mũi tù: lùi 10 cm đã dày hơn nửa mét.
+    expect(skin(0.1, 0).y - skin(0.1, Math.PI).y).toBeGreaterThan(0.55)
+  })
   it('cánh đuôi có đúng diện tích và đỉnh nằm ở chiều cao máy bay', () => {
+    // Cánh đuôi đứng đo từ ảnh: phần nhô khỏi lưng thân phải khớp diện tích công bố.
+    const buried = skinTop(32) - FIN.y
+    const chord = FIN.root + ((FIN.tip - FIN.root) * buried) / FIN.reach
+    expect(Math.abs(((chord + FIN.tip) / 2) * (FIN.reach - buried) - FACTS.finArea.value)).toBeLessThan(0.7)
     const area = (t: ReturnType<typeof trapezoid>) => ((t.root + t.tip) / 2) * t.reach
-    expect(area(FIN)).toBeCloseTo(FACTS.finArea.value, 6)
     expect(2 * area(STAB)).toBeCloseTo(FACTS.tailArea.value, 6)
     expect(FIN.y + FIN.reach - GROUND).toBeCloseTo(FACTS.height.value, 6)
   })

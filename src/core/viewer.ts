@@ -4,17 +4,36 @@ import {
   ShaderMaterial, ShadowMaterial, Spherical, Timer, Vector2, Vector3, WebGLRenderer,
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import type { Anchor, Machine, MachineView } from './machine'
+import type { Machine, MachineView } from './machine'
 import { PALETTE } from './palette'
 
-export interface LabelPoint { id: string; x: number; y: number; /** Đang quay về phía người xem và nằm trước máy quay. */ facing: boolean }
+/** Điểm trên màn hình mà thanh dẫn của nhãn chỉ vào. */
+export interface CalloutPoint { x: number; y: number; visible: boolean }
+/** Điểm trên bề mặt bộ phận, kèm hướng nhìn mà từ đó thấy được nó. */
+interface Pin { id: string; at: Vector3; from: Vector3 }
 
 interface Flight { t: number; from: Spherical; to: Spherical; fromTarget: Vector3; toTarget: Vector3 }
 const FLIGHT_SECONDS = 1.1
 
-/** Vật liệu của một bộ phận kèm màu gốc để trả lại khi bỏ chọn. */
-interface Tint { material: MeshStandardMaterial; color: Color; glow: Color; power: number }
-const HIGHLIGHT = new Color(PALETTE.select)
+/** Con trỏ đi xa điểm đang chỉ quá ngần này (px) thì thanh dẫn trượt theo. */
+const PIN_SLACK = 110
+
+/**
+ * Pha màu tô sáng vào màu cuối cùng của bề mặt, sau khi đã tính cả hình sơn. Chỉ đổi material.color
+ * thì trên sơn sẫm hay chữ vẽ sẵn sẽ ra màu bẩn, còn chỉ phát sáng thì trên sơn trắng không thấy.
+ */
+export function tintable(material: MeshStandardMaterial, mix: { value: number }) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTint = { value: new Color(PALETTE.select) }
+    shader.uniforms.uMix = mix
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uTint; uniform float uMix;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, uTint, uMix);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = mix(totalEmissiveRadiance, uTint * 0.3, uMix);')
+  }
+  material.customProgramCacheKey = () => 'tint'
+  return material
+}
 
 /** Môi trường phản chiếu: nhà xưởng trắng với các dải đèn trần. */
 function hangarEnvironment(renderer: WebGLRenderer) {
@@ -37,7 +56,7 @@ function hangarEnvironment(renderer: WebGLRenderer) {
 }
 
 /** Nền xưởng: sàn bê tông kẻ ô, nhòa dần vào tường nên không thấy đường chân trời. */
-function hangarFloor(radius: number, slab: number) {
+export function hangarFloor(radius: number, slab: number) {
   const paint = new ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -74,13 +93,27 @@ function hangarFloor(radius: number, slab: number) {
   return group
 }
 
+export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+
 export class WebGLUnavailable extends Error {}
+export function openRenderer() {
+  try {
+    return new WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' })
+  } catch (cause) {
+    throw new WebGLUnavailable('Trình duyệt không mở được WebGL', { cause })
+  }
+}
 
 export class Viewer<S = unknown> {
   onFrame: (dt: number) => void = () => {}
   onPick: (id: string | null) => void = () => {}
-  onHover: (id: string | null) => void = () => {}
-  onLabels: (points: LabelPoint[]) => void = () => {}
+  /** Bộ phận đang được chỉ tới: cái con trỏ đang chạm, không có thì cái đang chọn. */
+  onActive: (id: string | null) => void = () => {}
+  onCallout: (point: CalloutPoint) => void = () => {}
+  /** Con trỏ vừa rời bộ phận, đang ở (x, y): có phải nó đang đi sang nhãn không? Phải thì nhãn được giữ lại. */
+  reaching: (x: number, y: number) => boolean = () => false
+  /** Tắt ở trang chủ, nơi bấm vào máy là mở trang chứ không chọn bộ phận. */
+  highlight = true
 
   private readonly renderer: WebGLRenderer
   private readonly scene = new Scene()
@@ -88,23 +121,24 @@ export class Viewer<S = unknown> {
   private readonly controls: OrbitControls
   private readonly timer = new Timer()
   private readonly ray = new Raycaster()
-  private readonly partMaterials = new Map<string, Tint[]>()
+  /** Mức pha màu của từng bộ phận, dùng chung cho mọi vật liệu của nó. */
+  private readonly mixes = new Map<string, { value: number }>()
   private readonly observer: ResizeObserver
   private readonly cleanup: (() => void)[] = []
   private view: MachineView<S> | null = null
   private home: Machine<S>['camera'] | null = null
   private flight: Flight | null = null
   private pointer: Vector2 | null = null
-  private hovered: string | null = null
+  private hovered: Pin | null = null
   private selected: string | null = null
+  private selectedPin: Pin | null = null
+  private held = false
+  private active: string | null = null
+  private readonly pinAt = new Vector3()
 
   /** `shift`: đẩy máy sang phải một phần bề rộng khung, chừa chỗ cho chữ bên trái. */
   constructor(private readonly host: HTMLElement, private readonly shift = 0) {
-    try {
-      this.renderer = new WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' })
-    } catch (cause) {
-      throw new WebGLUnavailable('Trình duyệt không mở được WebGL', { cause })
-    }
+    this.renderer = openRenderer()
     const r = this.renderer
     r.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     r.toneMapping = ACESFilmicToneMapping
@@ -171,13 +205,11 @@ export class Viewer<S = unknown> {
       const part = partOf(o)
       if (!part || !(o.material instanceof MeshStandardMaterial)) return
       const key = `${part}:${o.material.uuid}`
-      const material = own.get(key) ?? o.material.clone()
+      const mix = this.mixes.get(part) ?? { value: 0 }
+      this.mixes.set(part, mix)
+      const material = own.get(key) ?? tintable(o.material.clone(), mix)
       own.set(key, material)
       o.material = material
-      const list = this.partMaterials.get(part) ?? []
-      if (!list.some((e) => e.material === material)) {
-        this.partMaterials.set(part, [...list, { material, color: material.color.clone(), glow: material.emissive.clone(), power: material.emissiveIntensity }])
-      }
     })
     this.resize()
   }
@@ -188,13 +220,22 @@ export class Viewer<S = unknown> {
 
   select(id: string | null) {
     this.selected = id
-    this.paint()
+  }
+
+  /** Giữ nhãn ở bộ phận đang chỉ, trong lúc người dùng đọc phần giải thích dài: trỏ vào chỗ khác không đổi nhãn. */
+  hold(on: boolean) {
+    this.held = on
+    if (!on || !this.hovered) return
+    this.selectedPin = this.hovered
+    this.selected = this.hovered.id
+    this.hovered = null
   }
 
   /** Bay tới góc nhìn đẹp nhất của một bộ phận, chọn chiếc gần người xem nhất. */
   focus(id: string) {
     const anchor = this.view?.anchors[id]?.toSorted((a, b) => a.at.distanceTo(this.camera.position) - b.at.distanceTo(this.camera.position))[0]
     if (!anchor) return
+    this.selectedPin = { id, at: anchor.at, from: anchor.from }
     const fov = MathUtils.degToRad(this.camera.fov)
     const distance = anchor.size / (2 * Math.tan(fov / 2) * Math.min(1.2, this.camera.aspect))
     this.fly(anchor.at.clone().addScaledVector(anchor.from, Math.max(this.controls.minDistance, distance)), anchor.at)
@@ -207,7 +248,7 @@ export class Viewer<S = unknown> {
 
   private fly(position: Vector3, target: Vector3) {
     const to = new Spherical().setFromVector3(position.clone().sub(target))
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (reducedMotion()) {
       this.camera.position.copy(position)
       this.controls.target.copy(target)
       return
@@ -245,15 +286,12 @@ export class Viewer<S = unknown> {
     this.renderer.domElement.remove()
   }
 
-  private paint() {
-    for (const [id, materials] of this.partMaterials) {
-      const mix = id === this.selected ? 0.72 : id === this.hovered ? 0.4 : 0
-      for (const { material, color, glow, power } of materials) {
-        // Pha vào màu gốc thay vì chỉ phát sáng: trên sơn trắng, phát sáng gần như không thấy.
-        material.color.copy(color).lerp(HIGHLIGHT, mix)
-        material.emissive.copy(mix ? HIGHLIGHT : glow)
-        material.emissiveIntensity = mix ? mix * 0.18 : power
-      }
+  /** Đưa màu của từng bộ phận về đích một cách êm, không bật tắt đột ngột. */
+  private paint(dt: number) {
+    const ease = reducedMotion() ? 1 : 1 - Math.exp(-dt * 16)
+    for (const [id, mix] of this.mixes) {
+      const goal = !this.highlight ? 0 : id === this.active ? 0.86 : id === this.selected ? 0.4 : 0
+      mix.value = Math.abs(goal - mix.value) < 0.004 ? goal : mix.value + (goal - mix.value) * ease
     }
   }
 
@@ -285,40 +323,55 @@ export class Viewer<S = unknown> {
       this.camera.near = near
       this.camera.updateProjectionMatrix()
     }
-    if (this.pointer) {
-      const id = this.partAt(this.pointer)
-      this.pointer = null
-      if (id !== this.hovered) {
-        this.hovered = id
-        this.renderer.domElement.style.cursor = id ? 'pointer' : 'grab'
-        this.paint()
-        this.onHover(id)
-      }
-    }
+    if (this.pointer) this.hover(this.pointer)
+    this.pointer = null
+    this.point(dt)
+    this.paint(dt)
     this.renderer.render(this.scene, this.camera)
-    this.projectLabels()
   }
 
-  private projectLabels() {
-    if (!this.view) return
-    const { clientWidth: w, clientHeight: h } = this.host
-    const eye = this.camera.position
-    const facing = (a: Anchor) => eye.clone().sub(a.at).normalize().dot(a.from)
-    this.onLabels(
-      Object.entries(this.view.anchors).map(([id, all]) => {
-        const best = all.reduce((x, y) => (facing(y) > facing(x) ? y : x))
-        const v = best.at.clone().project(this.camera)
-        return { id, x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, facing: facing(best) > 0.12 && v.z < 1 }
-      }),
-    )
+  private hover(pointer: Vector2) {
+    const pin = this.pinUnder(pointer)
+    this.renderer.domElement.style.cursor = pin ? 'pointer' : 'grab'
+    if (this.held) return
+    const x = ((pointer.x + 1) / 2) * this.host.clientWidth
+    const y = ((1 - pointer.y) / 2) * this.host.clientHeight
+    if (pin && pin.id === this.hovered?.id) {
+      // Vẫn ở trên cùng bộ phận: giữ nguyên chỗ chỉ cho nhãn đứng yên, trừ khi con trỏ đã đi xa.
+      const now = this.onScreen(this.hovered.at)
+      if (Math.hypot(now.x - x, now.y - y) < PIN_SLACK) return
+    } else if (this.hovered && this.reaching(x, y)) return
+    this.hovered = pin
   }
 
-  private partAt(p: Vector2): string | null {
+  /** Báo cho giao diện biết nhãn phải chỉ vào đâu ở khung hình này. */
+  private point(dt: number) {
+    const pin = this.hovered ?? (this.selectedPin?.id === this.selected ? this.selectedPin : null)
+    const id = pin?.id ?? null
+    if (id !== this.active) {
+      this.active = id
+      if (pin) this.pinAt.copy(pin.at)
+      this.onActive(id)
+    }
+    if (!pin) return
+    this.pinAt.lerp(pin.at, reducedMotion() ? 1 : 1 - Math.exp(-dt * 14))
+    const p = this.onScreen(this.pinAt)
+    const towards = this.camera.position.clone().sub(this.pinAt).normalize().dot(pin.from)
+    const inside = p.x > 0 && p.y > 0 && p.x < this.host.clientWidth && p.y < this.host.clientHeight
+    this.onCallout({ x: p.x, y: p.y, visible: this.held || (inside && p.z < 1 && (pin === this.hovered || towards > 0.05)) })
+  }
+
+  private onScreen(at: Vector3) {
+    const v = at.clone().project(this.camera)
+    return { x: ((v.x + 1) / 2) * this.host.clientWidth, y: ((1 - v.y) / 2) * this.host.clientHeight, z: v.z }
+  }
+
+  private pinUnder(p: Vector2): Pin | null {
     if (!this.view) return null
     this.ray.setFromCamera(p, this.camera)
     for (const hit of this.ray.intersectObject(this.view.root, true)) {
       const id = partOf(hit.object)
-      if (id) return id
+      if (id) return { id, at: hit.point.clone(), from: this.camera.position.clone().sub(hit.point).normalize() }
     }
     return null
   }
@@ -338,10 +391,16 @@ export class Viewer<S = unknown> {
     on('pointerdown', (e) => { down = e })
     on('pointerup', (e) => {
       // Kéo để xoay không được tính là bấm chọn.
-      if (down && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 6) this.onPick(this.partAt(at(e)))
+      if (down && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 6) {
+        this.selectedPin = this.pinUnder(at(e))
+        this.onPick(this.selectedPin?.id ?? null)
+      }
       down = null
     })
-    on('pointerleave', () => { this.pointer = new Vector2(9, 9) })
+    // Nghe trên cả khung chứ không chỉ trên hình: con trỏ đi từ hình sang nhãn thì chưa coi là rời đi.
+    const leave = () => { this.pointer = new Vector2(9, 9) }
+    this.host.addEventListener('pointerleave', leave)
+    this.cleanup.push(() => this.host.removeEventListener('pointerleave', leave))
   }
 }
 

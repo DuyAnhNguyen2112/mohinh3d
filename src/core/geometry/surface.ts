@@ -5,16 +5,23 @@ import type { Point2 } from './airfoil'
 /** Mặt cong tham số: (u, v) → điểm. */
 export type Surface = (u: number, v: number) => Vector3
 
+/** Mặt song song → mặt gốc. Hai mặt có cùng pháp tuyến nên chỉ cần dò trên mặt gốc, đỡ tính lặp nhiều lần. */
+const baseOf = new WeakMap<Surface, Surface>()
+
 /** Pháp tuyến tính bằng sai phân. `flip` đảo chiều nếu nó quay vào trong. */
 export function normalOf(surface: Surface, u: number, v: number, flip = false, e = 1e-3): Vector3 {
-  const du = surface(u + e, v).sub(surface(u - e, v))
-  const dv = surface(u, v + e).sub(surface(u, v - e))
+  const s = baseOf.get(surface) ?? surface
+  const du = s(u + e, v).sub(s(u - e, v))
+  const dv = s(u, v + e).sub(s(u, v - e))
   return (flip ? dv.cross(du) : du.cross(dv)).normalize()
 }
 
 /** Mặt song song, nhô ra ngoài một khoảng `by`. */
-export const offsetSurface = (surface: Surface, by: number, flip = false): Surface => (u, v) =>
-  surface(u, v).addScaledVector(normalOf(surface, u, v, flip), by)
+export function offsetSurface(surface: Surface, by: number, flip = false): Surface {
+  const raised: Surface = (u, v) => surface(u, v).addScaledVector(normalOf(surface, u, v, flip), by)
+  baseOf.set(raised, baseOf.get(surface) ?? surface)
+  return raised
+}
 
 function build(position: number[], index: number[], normal?: number[]) {
   const g = new BufferGeometry()

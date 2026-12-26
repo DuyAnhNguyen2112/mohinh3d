@@ -1,39 +1,40 @@
 import { BufferGeometry, Group, Mesh, MeshStandardMaterial, type Object3D, PlaneGeometry, SphereGeometry, Vector3 } from 'three'
-import type { Point2 } from '../../../core/geometry/airfoil'
-import { lerp, linspace } from '../../../core/geometry/curve'
+import { lerp, linspace, monotone } from '../../../core/geometry/curve'
 import { loft, revolve, smoothProfile } from '../../../core/geometry/loft'
-import { section, slice } from '../../../core/geometry/section'
 import { merge } from '../../../core/geometry/surface'
 import type { Anchor } from '../../../core/machine'
 import { FACTS, GROUND } from '../spec'
 import { buildEngine } from './engine'
-import { buildFuselage, skin } from './fuselage'
-import { buildMainGear, buildNoseGear } from './gear'
+import { buildFuselage, DOORS, skin } from './fuselage'
+import { buildMainGear, buildNoseGear, type Fold } from './gear'
+import { buildTailArt, buildTitles } from './livery'
 import { MATERIALS } from './materials'
 import { buildTail, FIN, STAB } from './tail'
-import { buildWing, buildWingLights, chordAt, leadingEdge, onWing, WING } from './wing'
+import { buildWing, buildWingLights, onWing } from './wing'
 
-const ENGINE_Z = FACTS.engineSpanwise.value * WING.semi
-const ENGINE_X = 11.05
-const ENGINE_Y = GROUND + FACTS.nacelleClearance.value + FACTS.nacelleWidth.value / 2
+/** Miệng hút động cơ trái. Động cơ hơi ngóc mũi: trục chếch xuống về phía sau 2°, đo từ ảnh. */
+const ENGINE = {
+  x: FACTS.nacelleX.value,
+  y: GROUND + FACTS.nacelleClearance.value + FACTS.nacelleWidth.value / 2 + 0.05,
+  z: FACTS.engineSpacing.value / 2,
+  tilt: (-2 * Math.PI) / 180,
+}
 
-/** Giá treo nối nóc vỏ động cơ với bụng cánh. */
+/** Giá treo nối động cơ với cánh: nhô khỏi nóc vỏ động cơ, chạy qua mép trước rồi chìm vào bụng cánh. */
 function pylon() {
   const g = new Group()
   g.userData.part = 'pylon'
-  const s = section(0.075)
-  const topOf = (x: number) => onWing(ENGINE_Z, [Math.max(0.02, (x - leadingEdge(ENGINE_Z)) / chordAt(ENGINE_Z)), 0]).y
-  const rows = linspace(0, 1, 6).map((t) => {
-    const x0 = lerp(12.1, 14.35, t ** 0.8)
-    const x1 = lerp(15.9, 17.4, t)
-    const chord = x1 - x0
-    return slice(s, 0, 1, 16).map(([x, y]: Point2) => {
-      const at = x0 + x * chord
-      const low = ENGINE_Y + lerp(1.05, 0.32, Math.min(1, Math.max(0, (at - 13.6) / 1.4)))
-      return new Vector3(at, lerp(low, topOf(at) + 0.02, t), ENGINE_Z + y * chord * 1.15)
+  const top = monotone([[12.15, -0.86], [12.6, -0.68], [13.1, -0.61], [14.2, -0.6], [14.9, -0.64], [15.5, -0.76], [17.4, -0.95]])
+  const low = monotone([[12.15, -0.92], [13, -1.2], [13.6, -1.5], [15.2, -1.6], [16.2, -1.42], [17.4, -1.05]])
+  const wide = monotone([[12.15, 0.03], [12.6, 0.19], [13.2, 0.26], [14.8, 0.26], [16, 0.19], [17.4, 0.03]])
+  const rings = [...linspace(12.15, 13.2, 14), ...linspace(13.2, 17.4, 24).slice(1)].map((x) => {
+    const [t, b] = [top(x), low(x)]
+    return linspace(0, Math.PI * 2, 32).map((a) => {
+      const [c, s] = [Math.cos(a), Math.sin(a)]
+      return new Vector3(x, (t + b) / 2 + ((t - b) / 2) * Math.sign(c) * Math.abs(c) ** 0.6, ENGINE.z + wide(x) * Math.sign(s) * Math.abs(s) ** 0.6)
     })
   })
-  g.add(new Mesh(loft(rows, { start: true, end: true }), MATERIALS.wing))
+  g.add(new Mesh(loft(rings, { start: true, end: true }), MATERIALS.wing))
   return g
 }
 
@@ -71,7 +72,11 @@ function floorPaint() {
   return paint
 }
 
-export interface Aircraft { root: Group; scenery: Object3D; rotors: Object3D[]; anchors: Record<string, Anchor[]> }
+export interface Aircraft {
+  root: Group; scenery: Object3D; rotors: Object3D[]; anchors: Record<string, Anchor[]>
+  /** Các mảnh cần cho phần chuyển động và tháo rời. */
+  pieces: { body: Object3D[]; tail: Object3D[]; wings: Object3D[]; pylons: Object3D[]; engines: Object3D[]; mainGears: Object3D[]; noseGear: Object3D; mainFold: Fold; noseFold: Fold; person: Object3D; wingLights: Object3D }
+}
 
 export function buildAircraft(): Aircraft {
   const root = new Group()
@@ -83,12 +88,19 @@ export function buildAircraft(): Aircraft {
   const wing = buildWing()
   const gear = buildMainGear()
   const mount = pylon()
-  root.add(...buildFuselage(), ...buildTail(), wing, mirrored(wing), buildWingLights(), gear, mirrored(gear), buildNoseGear(), mount, mirrored(mount), person())
+  const body = [...buildFuselage(), buildTitles()]
+  const tail = [...buildTail(), ...buildTailArt()]
+  const [wings, pylons, mainGears] = [[wing, mirrored(wing)], [mount, mirrored(mount)], [gear, mirrored(gear)]]
+  const [nose, man, wingLights] = [buildNoseGear(), person(), buildWingLights()]
+  root.add(...body, ...tail, ...wings, wingLights, ...mainGears, nose, ...pylons, man)
 
   // Hai động cơ quay cùng chiều nên không lấy đối xứng gương.
   const engine = buildEngine()
   const engines = [engine.root, engine.root.clone()]
-  engines.forEach((e, i) => e.position.set(ENGINE_X, ENGINE_Y, i ? -ENGINE_Z : ENGINE_Z))
+  engines.forEach((e, i) => {
+    e.position.set(ENGINE.x, ENGINE.y, i ? -ENGINE.z : ENGINE.z)
+    e.rotation.z = ENGINE.tilt
+  })
   root.add(...engines)
 
   const v = (x: number, y: number, z: number) => new Vector3(x, y, z)
@@ -96,33 +108,33 @@ export function buildAircraft(): Aircraft {
   /** Bộ phận có ở cả hai bên: thêm bản đối xứng. */
   const both = (at: Vector3, from: Vector3, size: number) => [one(at, from, size), one(at.clone().setZ(-at.z), from.clone().setZ(-from.z), size)]
   const wingPoint = (z: number, x: number) => onWing(z, [x, 0.06])
-  const fromEngine = (p: Vector3) => p.clone().add(v(ENGINE_X, ENGINE_Y, ENGINE_Z))
+  const fromEngine = (p: Vector3) => p.clone().applyAxisAngle(v(0, 0, 1), ENGINE.tilt).add(v(ENGINE.x, ENGINE.y, ENGINE.z))
   const inEngine = (id: string, from: Vector3, size: number) => both(fromEngine(engine.anchors[id]!), from, size)
   const finPoint = (t: number, x: number) => v(FIN.x + t * FIN.reach * FIN.sweepTan + x * lerp(FIN.root, FIN.tip, t), FIN.y + t * FIN.reach, 0)
   const stabPoint = (z: number, x: number) => v(STAB.x + z * STAB.sweepTan + x * lerp(STAB.root, STAB.tip, z / STAB.reach), STAB.y + z * Math.tan(STAB.dihedral), z)
 
   const anchors: Record<string, Anchor[]> = {
     fuselage: [one(skin(15, 0.5), v(-0.4, 0.32, 1), 27)],
-    cockpit: [one(skin(2.3, 0.3), v(-1, 0.4, 0.75), 4.2)],
-    windows: both(skin(10.4, 1.33), v(-0.3, 0.15, 1), 5.5),
-    doors: both(skin(5.02, 1.3), v(-0.35, 0.1, 1), 4),
+    cockpit: [one(skin(1.95, 0.45), v(-1, 0.3, 0.8), 4.2)],
+    windows: both(skin(10.43, 1.257), v(-0.3, 0.15, 1), 5.5),
+    doors: both(skin(DOORS[0]!.x, 1.3), v(-0.35, 0.1, 1), 4),
     cargo: [one(skin(8.35, -2.2), v(-0.3, -0.05, -1), 4.5)],
-    fairing: both(v(19.6, -1.7, 1.9), v(0.35, -0.08, 1), 9),
+    fairing: both(v(20.4, -1.6, 1.85), v(0.35, -0.08, 1), 9),
     apu: [one(v(FACTS.length.value, 1.3, 0), v(1, 0.25, 0.7), 2.6)],
-    antenna: [one(skin(8.6, 0).add(v(0.1, 0.25, 0)), v(-0.4, 0.45, 1), 2.4)],
-    pitot: both(skin(1.75, 1.62).add(v(-0.1, 0, 0.12)), v(-0.6, 0.1, 1), 1.8),
-    lights: both(onWing(WING.semi - 0.3, [0.03, 0.01]), v(-1, 0.35, 0.6), 2.6),
+    antenna: [one(skin(5.4, 0).add(v(0.1, 0.28, 0)), v(-0.4, 0.45, 1), 2.4)],
+    pitot: both(skin(2.97, 2.26).add(v(-0.1, -0.08, 0.1)), v(-0.6, -0.12, 1), 1.8),
+    lights: both(onWing(16.5, [0.03, 0.01]).add(v(0, 0.03, 0)), v(-1, 0.35, 0.6), 2.6),
     wing: both(wingPoint(9.6, 0.4), v(-0.35, 0.8, 0.55), 17),
     slats: both(wingPoint(9.9, 0.03), v(-1, 0.45, 0.35), 8),
     flaps: both(wingPoint(8.6, 0.93), v(1, 0.6, 0.35), 10),
     spoilers: both(wingPoint(9, 0.72), v(0.75, 0.9, 0.2), 8),
     ailerons: both(wingPoint(14.6, 0.88), v(1, 0.55, 0.5), 5),
-    wingtip: both(onWing(WING.semi, [0.8, 0]).add(v(0.4, 0.5, 0)), v(-0.45, 0.3, 1), 4),
+    wingtip: both(v(22.5, 1.55, 17.78), v(-0.45, 0.3, 1), 5.5),
     fin: [one(finPoint(0.45, 0.35), v(-0.45, 0.12, 1), 12.5)],
     rudder: [one(finPoint(0.45, 0.86), v(0.6, 0.15, 1), 11)],
     stabilizer: both(stabPoint(3.4, 0.35), v(-0.3, 0.8, 0.7), 8),
     elevators: both(stabPoint(3.6, 0.88), v(1, 0.65, 0.45), 7),
-    pylon: both(v(13.6, -0.95, ENGINE_Z + 0.2), v(-0.7, 0.35, 0.8), 4.5),
+    pylon: both(v(14, -0.72, ENGINE.z + 0.2), v(-0.7, 0.35, 0.8), 4.5),
     nacelle: inEngine('nacelle', v(-0.75, 0.15, 1), 6),
     fan: inEngine('fan', v(-1, 0.12, 0.3), 3.4),
     spinner: inEngine('spinner', v(-1, 0.1, 0.5), 2.2),
@@ -132,5 +144,8 @@ export function buildAircraft(): Aircraft {
     mainGear: both(v(FACTS.noseGearX.value + FACTS.wheelBase.value, -2.35, FACTS.wheelTrack.value / 2), v(1, 0, 0.42), 3.6),
     person: [one(v(PERSON.x, GROUND + PERSON.height, PERSON.z), v(-1, 0.1, 0.55), 6.5)],
   }
-  return { root, scenery: floorPaint(), rotors: engines.map((e) => e.getObjectByName('rotor')!), anchors }
+  return {
+    root, scenery: floorPaint(), rotors: engines.map((e) => e.getObjectByName('rotor')!), anchors,
+    pieces: { body, tail, wings, pylons, engines, mainGears, noseGear: nose, mainFold: gear.fold, noseFold: nose.fold, person: man, wingLights },
+  }
 }

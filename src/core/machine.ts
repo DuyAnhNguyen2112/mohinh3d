@@ -32,13 +32,15 @@ export interface PartInfo {
   name: string
   /** Thuật ngữ tiếng Anh. */
   english: string
+  /** Một câu thật ngắn, hiện ngay dưới tên khi trỏ chuột vào bộ phận. */
+  hint: string
   /** Một hai câu cho người mới. */
   brief: string
   /** Phần đọc thêm: cơ chế, công thức. */
   detail: string[]
 }
 
-/** Điểm gắn nhãn và góc nhìn đẹp nhất của một bộ phận. */
+/** Góc nhìn đẹp nhất của một bộ phận khi chọn từ danh sách, cũng là chỗ nhãn chỉ vào. */
 export interface Anchor {
   at: Vector3
   /** Hướng từ bộ phận về phía máy quay. Nhãn ẩn đi khi nhìn từ phía ngược lại. */

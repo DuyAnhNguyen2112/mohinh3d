@@ -5,5 +5,5 @@ export default defineConfig({
   // Đường dẫn tương đối: chạy được ở /mohinh3d/ trên GitHub Pages và ở mọi nơi khác.
   base: './',
   plugins: [react()],
-  build: { chunkSizeWarningLimit: 900 },
+  build: { chunkSizeWarningLimit: 950 },
 })
